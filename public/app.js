@@ -169,7 +169,7 @@ function showToast(msg, variant = 'default', { withLogo = false } = {}) {
   const el = document.createElement('div');
   el.className = `toast ${variant}`;
   if (withLogo) {
-    el.innerHTML = `<img src="/assets/logo-mark.svg" alt="" width="22" height="22" class="toast-logo-mark" /><span>${escapeHtml(msg)}</span>`;
+    el.innerHTML = `<img src="/assets/logo-mark.jpg" alt="" width="22" height="22" class="toast-logo-mark" /><span>${escapeHtml(msg)}</span>`;
   } else {
     el.textContent = msg;
   }
@@ -986,7 +986,7 @@ function renderSkeletonCards(container, count = 6) {
   if (!container) return;
   const loaderHtml = `
     <div class="plane-dotted-loader" aria-hidden="true">
-      <img src="/assets/logo-mark.svg" alt="" width="24" height="24" class="inline-logo-mark" />
+      <img src="/assets/logo-mark.jpg" alt="" width="24" height="24" class="inline-logo-mark" />
       <div class="plane-dotted-track">
         <div class="plane-dotted-line"></div>
         <img src="/assets/paper-plane.svg" alt="" class="plane-dotted-mover" />
@@ -1088,7 +1088,7 @@ function emptyJobsHtml() {
     <div class="card empty-state">
       <img src="/assets/empty-isometric.jpg" alt="" class="empty-iso-thumb" />
       <div class="empty-mark-row">
-        <img src="/assets/logo-mark.svg" alt="" class="inline-logo-mark" width="26" height="26" />
+        <img src="/assets/logo-mark.jpg" alt="" class="inline-logo-mark" width="26" height="26" />
         <h3 style="margin:0;">No roles match yet</h3>
       </div>
       <p class="muted" style="margin:6px auto 14px;">Try clearing a filter, switching cities, or showing all categories.</p>
