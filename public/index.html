@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="application-name" content="DreamJob" />
   <meta name="description" content="DreamJob — Visa-sponsored roles, graduate schemes and internships in the UK, matched to your CV." />
-  <meta name="theme-color" content="#070b14" />
+  <meta name="theme-color" content="#FAFAF7" />
   <meta property="og:title" content="DreamJob — Find the UK job you've been dreaming of." />
   <meta property="og:description" content="Visa-sponsored roles, graduate schemes and internships, matched to your CV." />
   <meta property="og:type" content="website" />
@@ -17,8 +17,16 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <div class="bg-glow bg-glow-1" aria-hidden="true"></div>
-  <div class="bg-glow bg-glow-2" aria-hidden="true"></div>
+  <!-- Soft pastel drifting blobs -->
+  <div class="pastel-bg" aria-hidden="true">
+    <div class="blob blob-indigo"></div>
+    <div class="blob blob-peach"></div>
+    <div class="blob blob-mint"></div>
+  </div>
+
+  <!-- Desktop soft cursor follower -->
+  <div id="cursorGlow" class="cursor-glow" aria-hidden="true"></div>
+
   <canvas id="confettiCanvas" class="confetti-canvas hidden" aria-hidden="true"></canvas>
   <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 
@@ -38,42 +46,54 @@
       <button class="tab" data-tab="profile">My CV &amp; Profile</button>
     </nav>
 
-    <!-- 8. VISA STEPPER -->
-    <div class="visa-journey-wrap">
-      <div class="visa-journey" id="visaJourney" aria-label="Visa Journey Stepper">
-        <button type="button" class="vj-step active" data-stage="student" aria-expanded="false">
-          <span class="vj-indicator"><span class="vj-tick">✓</span></span>
-          <span>Student</span>
-        </button>
-        <span class="vj-line" aria-hidden="true"></span>
-        <button type="button" class="vj-step" data-stage="graduate" aria-expanded="false">
-          <span class="vj-indicator"><span class="vj-tick">✓</span></span>
-          <span>Graduate Route</span>
-        </button>
-        <span class="vj-line" aria-hidden="true"></span>
-        <button type="button" class="vj-step" data-stage="skilled" aria-expanded="false">
-          <span class="vj-indicator"><span class="vj-tick">✓</span></span>
-          <span>Skilled Worker</span>
-        </button>
+    <div class="header-right">
+      <!-- Visa Stepper -->
+      <div class="visa-journey-wrap">
+        <div class="visa-journey" id="visaJourney" aria-label="Visa Journey Stepper">
+          <button type="button" class="vj-step active" data-stage="student" aria-expanded="false">
+            <span class="vj-indicator"><span class="vj-tick">✓</span></span>
+            <span>Student</span>
+          </button>
+          <span class="vj-line" aria-hidden="true"></span>
+          <button type="button" class="vj-step" data-stage="graduate" aria-expanded="false">
+            <span class="vj-indicator"><span class="vj-tick">✓</span></span>
+            <span>Graduate Route</span>
+          </button>
+          <span class="vj-line" aria-hidden="true"></span>
+          <button type="button" class="vj-step" data-stage="skilled" aria-expanded="false">
+            <span class="vj-indicator"><span class="vj-tick">✓</span></span>
+            <span>Skilled Worker</span>
+          </button>
+        </div>
+
+        <div id="visaPopover" class="visa-popover hidden" role="dialog" aria-label="Visa stage details">
+          <div class="vp-head">
+            <span class="vp-badge" id="vpBadge">Stage</span>
+            <button type="button" class="btn ghost small" id="vpClose" aria-label="Close popover">✕</button>
+          </div>
+          <h4 id="vpTitle">Student Visa</h4>
+          <p id="vpDesc" class="muted small"></p>
+          <div class="vp-actions">
+            <button type="button" class="btn primary small" id="vpFilterBtn">Filter Matching Roles</button>
+          </div>
+        </div>
       </div>
 
-      <div id="visaPopover" class="visa-popover hidden" role="dialog" aria-label="Visa stage details">
-        <div class="vp-head">
-          <span class="vp-badge" id="vpBadge">Stage</span>
-          <button type="button" class="btn ghost small" id="vpClose" aria-label="Close popover">✕</button>
-        </div>
-        <h4 id="vpTitle">Student Visa</h4>
-        <p id="vpDesc" class="muted small"></p>
-        <div class="vp-actions">
-          <button type="button" class="btn primary small" id="vpFilterBtn">Filter Matching Roles</button>
-        </div>
-      </div>
+      <!-- Optional Dark Mode Toggle -->
+      <button type="button" class="theme-toggle" id="themeToggle" title="Toggle light/dark theme" aria-label="Toggle theme">
+        <svg id="themeIconSun" class="hidden" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+        </svg>
+        <svg id="themeIconMoon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+        </svg>
+      </button>
     </div>
   </header>
 
   <!-- TAB 1: BROWSE JOBS -->
   <section id="tab-discover" class="tab-panel active">
-    <!-- 7. NIGHT-TO-DAWN HERO -->
+    <!-- FULL-WIDTH BRIGHT HERO WITH VIDEO, PAPER PLANE & FLOATING PARALLAX CARDS -->
     <div class="hero-full" id="heroSection">
       <video class="hero-video" autoplay loop muted playsinline poster="/assets/hero-bg.jpg" id="heroVideo">
         <source src="/assets/hero.mp4" type="video/mp4" />
@@ -83,122 +103,174 @@
       <div class="hero-overlay"></div>
       <div class="hero-dawn-overlay" id="heroDawnOverlay" aria-hidden="true"></div>
 
+      <!-- Flying paper plane on load with sparkle trail -->
+      <div class="hero-plane-flight" id="heroPlaneFlight" aria-hidden="true">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" class="hero-plane-svg">
+          <path d="M22 2L11 13" stroke="#F5B84B" stroke-width="2" stroke-linecap="round"/>
+          <path d="M22 2L15 22L11 13L2 9L22 2Z" fill="#5B5BF0" stroke="#FFFFFF" stroke-width="1.5" stroke-linejoin="round"/>
+        </svg>
+        <span class="plane-sparkle s1">✦</span>
+        <span class="plane-sparkle s2">✦</span>
+        <span class="plane-sparkle s3">•</span>
+      </div>
+
       <div class="hero-container">
-        <div class="hero-badge">
-          <span class="pulse-dot"></span>
-          <span>Live 2027 UK Jobs for International Students</span>
-        </div>
-        <h2 class="hero-headline">Find the UK job you've been dreaming of.</h2>
-        <p class="hero-sub">
-          Visa-sponsored roles, graduate schemes and internships, matched to your CV.
-        </p>
-
-        <!-- 1. LIVE SEARCH BAR -->
-        <div class="hero-search-bar">
-          <div class="hs-field">
-            <label for="fQuery">Role or Skill <kbd class="kbd-hint">/</kbd></label>
-            <input id="fQuery" type="text" placeholder="Software, Quant, Product, Data..." autocomplete="off" />
-          </div>
-
-          <div class="hs-field">
-            <label for="fLocation">Location</label>
-            <input id="fLocation" type="text" placeholder="London, Manchester, Remote..." autocomplete="off" />
-          </div>
-
-          <div class="hs-field">
-            <label id="visaLabel">Visa Type</label>
-            <input type="hidden" id="fVisa" value="Any" />
-            <div class="custom-select" id="visaDropdown">
-              <button type="button" class="cs-trigger" id="visaTrigger" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="visaLabel visaTriggerText">
-                <span id="visaTriggerText">Any Visa</span>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-                  <polyline points="6 9 12 15 18 9"/>
-                </svg>
-              </button>
-              <ul class="cs-menu hidden" id="visaMenu" role="listbox">
-                <li role="option" class="cs-option selected" data-value="Any" aria-selected="true">Any Visa</li>
-                <li role="option" class="cs-option" data-value="Likely Sponsors" aria-selected="false">Visa Sponsored</li>
-                <li role="option" class="cs-option" data-value="Skilled Worker / Work Visa" aria-selected="false">Skilled Worker / Work Visa</li>
-                <li role="option" class="cs-option" data-value="Student / Intern Friendly" aria-selected="false">Student / Intern Friendly</li>
-                <li role="option" class="cs-option" data-value="Exclude No Sponsorship" aria-selected="false">Hide No-Sponsorship</li>
-              </ul>
-            </div>
-          </div>
-
-          <div class="hs-actions">
-            <button class="btn primary search-btn" id="btnApplyFilters" type="button">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" aria-hidden="true">
-                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-              </svg>
-              <span>Search</span>
-            </button>
-            <button class="btn ghost" id="btnToggleMoreFilters" type="button">Filters</button>
-          </div>
-        </div>
-
-        <!-- STATS PILLS + YOUR DAWN METER + GHOST SYNC BUTTON -->
-        <div class="hero-bottom-bar">
-          <div class="hero-stats">
-            <div class="stat-pill">
-              <span class="sp-icon" aria-hidden="true">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
-                </svg>
-              </span>
-              <strong class="h-stat-num" id="statCountTotal" data-target="0">0</strong>
-              <span class="h-stat-lbl">Open Roles</span>
+        <div class="hero-grid">
+          <div class="hero-left">
+            <div class="hero-badge">
+              <span class="pulse-dot"></span>
+              <span>Live 2027 UK Jobs for International Students</span>
             </div>
 
-            <div class="stat-pill">
-              <span class="sp-icon" aria-hidden="true">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-                </svg>
-              </span>
-              <strong class="h-stat-num" id="statCountSponsored" data-target="0">0</strong>
-              <span class="h-stat-lbl">Sponsored</span>
-            </div>
+            <h2 class="hero-headline" id="heroHeadline">Find the UK job you've been dreaming of.</h2>
+            <p class="hero-sub">
+              Visa-sponsored roles, graduate schemes and internships, matched to your CV.
+            </p>
 
-            <div class="stat-pill">
-              <span class="sp-icon" aria-hidden="true">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/>
-                </svg>
-              </span>
-              <strong class="h-stat-num" id="statCountCompanies" data-target="0">0</strong>
-              <span class="h-stat-lbl">Companies</span>
-            </div>
+            <!-- Search bar with live suggestions -->
+            <div class="hero-search-wrap">
+              <div class="hero-search-bar" id="heroSearchBar">
+                <div class="hs-field">
+                  <label for="fQuery">Role or Skill <kbd class="kbd-hint">/</kbd></label>
+                  <input id="fQuery" type="text" placeholder="Software, Quant, Product, Data..." autocomplete="off" />
+                </div>
 
-            <!-- 7. YOUR DAWN PROGRESS BAR -->
-            <div class="stat-pill dawn-pill" title="Save, apply, and progress applications to bring the sunrise">
-              <span class="sp-icon" style="color:var(--gold);" aria-hidden="true">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M12 2v4"/><path d="m4.93 10.93 1.41 1.41"/><path d="M2 18h2"/><path d="M20 18h2"/><path d="m19.07 10.93-1.41 1.41"/><path d="M22 22H2"/><path d="m8 18 4-4 4 4"/>
-                </svg>
-              </span>
-              <span class="h-stat-lbl">Your dawn</span>
-              <div class="dawn-track" aria-hidden="true">
-                <div class="dawn-fill" id="dawnFill" style="width:0%"></div>
+                <div class="hs-field">
+                  <label for="fLocation">Location</label>
+                  <input id="fLocation" type="text" placeholder="London, Manchester, Remote..." autocomplete="off" />
+                </div>
+
+                <div class="hs-field">
+                  <label id="visaLabel">Visa Type</label>
+                  <input type="hidden" id="fVisa" value="Any" />
+                  <div class="custom-select" id="visaDropdown">
+                    <button type="button" class="cs-trigger" id="visaTrigger" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="visaLabel visaTriggerText">
+                      <span id="visaTriggerText">Any Visa</span>
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9"/>
+                      </svg>
+                    </button>
+                    <ul class="cs-menu hidden" id="visaMenu" role="listbox">
+                      <li role="option" class="cs-option selected" data-value="Any" aria-selected="true">Any Visa</li>
+                      <li role="option" class="cs-option" data-value="Likely Sponsors" aria-selected="false">Visa Sponsored</li>
+                      <li role="option" class="cs-option" data-value="Skilled Worker / Work Visa" aria-selected="false">Skilled Worker / Work Visa</li>
+                      <li role="option" class="cs-option" data-value="Student / Intern Friendly" aria-selected="false">Student / Intern Friendly</li>
+                      <li role="option" class="cs-option" data-value="Exclude No Sponsorship" aria-selected="false">Hide No-Sponsorship</li>
+                    </ul>
+                  </div>
+                </div>
+
+                <div class="hs-actions">
+                  <button class="btn primary magnetic search-btn" id="btnApplyFilters" type="button">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" aria-hidden="true">
+                      <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                    </svg>
+                    <span>Search</span>
+                  </button>
+                  <button class="btn ghost magnetic" id="btnToggleMoreFilters" type="button">Filters</button>
+                </div>
               </div>
-              <strong class="h-stat-num" id="dawnPct">0%</strong>
+
+              <!-- Live autocomplete suggestions dropdown -->
+              <div id="searchSuggestions" class="suggestions-menu hidden" role="listbox" aria-label="Search suggestions"></div>
+            </div>
+
+            <!-- Glass stat pills + Your Journey bar -->
+            <div class="hero-bottom-bar">
+              <div class="hero-stats">
+                <div class="stat-pill">
+                  <span class="sp-icon" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
+                    </svg>
+                  </span>
+                  <strong class="h-stat-num" id="statCountTotal" data-target="0">0</strong>
+                  <span class="h-stat-lbl">Open Roles</span>
+                </div>
+
+                <div class="stat-pill">
+                  <span class="sp-icon" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                    </svg>
+                  </span>
+                  <strong class="h-stat-num" id="statCountSponsored" data-target="0">0</strong>
+                  <span class="h-stat-lbl">Sponsored</span>
+                </div>
+
+                <div class="stat-pill">
+                  <span class="sp-icon" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/>
+                    </svg>
+                  </span>
+                  <strong class="h-stat-num" id="statCountCompanies" data-target="0">0</strong>
+                  <span class="h-stat-lbl">Companies</span>
+                </div>
+
+                <div class="stat-pill dawn-pill" title="Tracks your visa stage and application milestones toward an Offer">
+                  <span class="sp-icon" style="color:var(--gold);" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M12 2v4"/><path d="m4.93 10.93 1.41 1.41"/><path d="M2 18h2"/><path d="M20 18h2"/><path d="m19.07 10.93-1.41 1.41"/><path d="M22 22H2"/><path d="m8 18 4-4 4 4"/>
+                    </svg>
+                  </span>
+                  <span class="h-stat-lbl">Your journey</span>
+                  <div class="dawn-track" aria-hidden="true">
+                    <div class="dawn-fill" id="dawnFill" style="width:0%"></div>
+                  </div>
+                  <strong class="h-stat-num" id="dawnPct">0%</strong>
+                </div>
+              </div>
+
+              <div class="actions-row">
+                <button class="btn ghost small magnetic" id="btnOpenImportModal">+ Add Job Link</button>
+                <button class="btn ghost small magnetic" id="btnSyncJobs">
+                  <svg class="plane-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                    <path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/>
+                  </svg>
+                  <span id="syncBtnLabel">Sync Live Jobs</span>
+                </button>
+              </div>
             </div>
           </div>
 
-          <div class="actions-row">
-            <button class="btn ghost small" id="btnOpenImportModal">+ Add Job Link</button>
-            <button class="btn ghost small" id="btnSyncJobs">
-              <svg class="plane-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-                <path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/>
-              </svg>
-              <span id="syncBtnLabel">Sync Live Jobs</span>
-            </button>
+          <!-- Friendly 3D Isometric Hero Art + Floating Parallax Job Cards -->
+          <div class="hero-visual-stage" id="heroParallaxStage" aria-hidden="true">
+            <img src="/assets/hero-isometric.jpg" alt="Isometric London suitcase, passport and paper plane" class="hero-iso-img parallax-layer" data-depth="0.025" />
+
+            <div class="floating-card fc-1 parallax-layer" data-depth="0.05">
+              <div class="fc-dot mint"></div>
+              <div>
+                <strong>G-Research · Quant ML</strong>
+                <span>London · Likely sponsors</span>
+              </div>
+              <span class="fc-ring">92%</span>
+            </div>
+
+            <div class="floating-card fc-2 parallax-layer" data-depth="0.075">
+              <div class="fc-dot gold"></div>
+              <div>
+                <strong>Monzo · Summer 2027</strong>
+                <span>London · Student OK</span>
+              </div>
+              <span class="fc-ring">88%</span>
+            </div>
+
+            <div class="floating-card fc-3 parallax-layer" data-depth="0.04">
+              <div class="fc-dot indigo"></div>
+              <div>
+                <strong>Revolut · Grad SWE</strong>
+                <span>UK · £55,000+</span>
+              </div>
+              <span class="fc-ring">90%</span>
+            </div>
           </div>
         </div>
       </div>
     </div>
 
     <main class="container">
-      <!-- OPTIONAL ADVANCED FILTERS (COLLAPSIBLE) -->
+      <!-- OPTIONAL ADVANCED FILTERS -->
       <div id="moreFiltersPanel" class="card more-filters hidden">
         <div class="filter-grid-3">
           <div class="field">
@@ -246,8 +318,8 @@
 
       <div id="syncStatusBanner" class="banner hidden"></div>
 
-      <!-- 2. CATEGORY CARDS -->
-      <div class="category-cards" id="categoryCards">
+      <!-- 3D TILT CATEGORY CARDS -->
+      <div class="category-cards reveal-section" id="categoryCards">
         <button class="cat-card active" type="button" data-section="graduate">
           <video class="cat-hover-video" muted loop playsinline preload="none">
             <source src="/assets/cat-graduate.mp4" type="video/mp4" />
@@ -273,7 +345,7 @@
             <source src="/assets/cat-sponsored.mp4" type="video/mp4" />
           </video>
           <div class="cat-card-inner">
-            <div class="cat-icon icon-emerald">
+            <div class="cat-icon icon-mint">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
               </svg>
@@ -309,8 +381,8 @@
         </button>
       </div>
 
-      <!-- 3. TOOLBAR: LIVE COUNT + RESET + LIST / MAP TOGGLE -->
-      <div class="results-meta">
+      <!-- TOOLBAR WITH SLIDING LIST / MAP TOGGLE -->
+      <div class="results-meta reveal-section">
         <div class="actions-row">
           <span id="resultsCount">Loading roles...</span>
           <button class="btn ghost small" id="btnShowAllSections" type="button">Show All</button>
@@ -323,7 +395,8 @@
             <button class="btn success small" id="btnBatchApply">Apply Selected</button>
             <button class="btn ghost small" id="btnClearBatch">Clear</button>
           </div>
-          <div class="view-toggle" role="group" aria-label="View mode">
+          <div class="view-toggle" id="viewToggle" role="group" aria-label="View mode">
+            <div class="vt-slider" id="vtSlider"></div>
             <button type="button" class="vt-btn active" data-view="list">List</button>
             <button type="button" class="vt-btn" data-view="map">Map</button>
           </div>
@@ -331,7 +404,7 @@
       </div>
 
       <!-- LIST VIEW -->
-      <div id="listViewContainer">
+      <div id="listViewContainer" class="reveal-section">
         <div id="jobsList" class="jobs-grid"></div>
 
         <!-- INTERNSHIPS TWO-SECTION VIEW -->
@@ -360,22 +433,31 @@
         </div>
       </div>
 
-      <!-- MAP VIEW (8 PULSING UK CITY PINS) -->
+      <!-- MAP VIEW -->
       <div id="mapViewContainer" class="map-layout hidden">
         <div class="card uk-map-card">
           <div class="card-title-row">
             <div>
               <h3>UK Opportunity Map</h3>
-              <p class="muted small">Click any pulsing city pin to filter roles.</p>
+              <p class="muted small">Click any pin to zoom &amp; filter roles.</p>
             </div>
-            <button class="btn ghost small" id="btnClearMapCity" type="button">All Cities</button>
+            <button class="btn ghost small" id="btnClearMapCity" type="button">Reset Zoom</button>
           </div>
           <div class="uk-map-stage">
-            <svg viewBox="0 0 420 560" class="uk-svg" aria-label="Stylised UK Map">
-              <path class="uk-land" d="M210,30 L248,46 L262,82 L242,118 L256,148 L244,180 L264,205 L278,244 L298,284 L322,326 L336,368 L322,402 L346,422 L338,452 L292,462 L248,472 L192,488 L142,516 L112,504 L138,470 L174,452 L168,424 L142,402 L156,374 L144,344 L162,316 L154,284 L172,250 L162,212 L144,186 L158,142 L148,104 L174,64 Z" />
-              <path class="uk-land" d="M84,226 L124,218 L138,248 L122,276 L86,272 L72,248 Z" />
-            </svg>
-            <div id="ukMapPins" class="uk-pins-layer"></div>
+            <div class="uk-map-zoom-layer" id="ukMapZoomLayer">
+              <svg viewBox="0 0 420 560" class="uk-svg" aria-label="Illustrated UK Map">
+                <defs>
+                  <linearGradient id="ukLandGrad" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stop-color="#E0E7FF"/>
+                    <stop offset="55%" stop-color="#FDE68A" stop-opacity="0.45"/>
+                    <stop offset="100%" stop-color="#D1FAE5"/>
+                  </linearGradient>
+                </defs>
+                <path class="uk-land" d="M210,30 L248,46 L262,82 L242,118 L256,148 L244,180 L264,205 L278,244 L298,284 L322,326 L336,368 L322,402 L346,422 L338,452 L292,462 L248,472 L192,488 L142,516 L112,504 L138,470 L174,452 L168,424 L142,402 L156,374 L144,344 L162,316 L154,284 L172,250 L162,212 L144,186 L158,142 L148,104 L174,64 Z" />
+                <path class="uk-land" d="M84,226 L124,218 L138,248 L122,276 L86,272 L72,248 Z" />
+              </svg>
+              <div id="ukMapPins" class="uk-pins-layer"></div>
+            </div>
           </div>
         </div>
 
@@ -394,13 +476,13 @@
   <section id="tab-studio" class="tab-panel">
     <main class="container">
       <div id="studioEmpty" class="card studio-empty-hero">
-        <img src="/assets/studio-art.jpg" alt="DreamJob Application Studio" class="studio-hero-img" />
+        <img src="/assets/empty-isometric.jpg" alt="DreamJob Application Studio Illustration" class="studio-hero-img" />
         <div class="studio-empty-copy">
           <h3>Tailor Your CV &amp; Apply in Minutes</h3>
           <p class="muted">
             Select any role from <strong>Browse Jobs</strong> and click <strong>Tailor CV</strong> or <strong>Apply</strong> to generate a role-matched 1-page CV, cover letter, and visa answers.
           </p>
-          <button class="btn primary" id="btnGoDiscover" style="margin-top:12px;">Browse Jobs</button>
+          <button class="btn primary magnetic" id="btnGoDiscover" style="margin-top:12px;">Browse Jobs</button>
         </div>
       </div>
 
@@ -536,7 +618,7 @@
             <h2>My CV &amp; Visa Profile</h2>
             <p class="muted small">Used to calculate match rings, tailor your CV, and pre-fill visa questions.</p>
           </div>
-          <button class="btn primary" id="btnSaveProfile">Save Profile</button>
+          <button class="btn primary magnetic" id="btnSaveProfile">Save Profile</button>
         </div>
 
         <div class="two-col" style="margin-top:12px;">
@@ -637,7 +719,7 @@
     </div>
   </footer>
 
-  <!-- 5 & 6. RIGHT-SIDE PREVIEW DRAWER WITH 4-STEP PIPELINE -->
+  <!-- SPRING PREVIEW DRAWER WITH MOVING PLANE TRACK & ANIMATED BARS -->
   <div id="drawerBackdrop" class="drawer-backdrop hidden"></div>
   <aside id="jobDrawer" class="drawer hidden" aria-label="Role Details Preview">
     <div class="drawer-header">
@@ -652,23 +734,28 @@
     </div>
 
     <div class="drawer-body">
-      <!-- 6. 4-STEP APPLICATION PIPELINE -->
-      <div class="drawer-section" style="margin-top:0;margin-bottom:14px;">
-        <h4>Application Pipeline</h4>
-        <div class="pipeline-stepper" id="drawerPipeline">
-          <button type="button" class="pipe-step" data-pipe="Saved">Saved</button>
-          <button type="button" class="pipe-step" data-pipe="Applied">Applied</button>
-          <button type="button" class="pipe-step" data-pipe="Interview">Interview</button>
-          <button type="button" class="pipe-step" data-pipe="Offer">Offer</button>
+      <!-- Progress track with moving paper plane -->
+      <div class="drawer-section" style="margin-top:0;margin-bottom:16px;">
+        <h4>Application Journey</h4>
+        <div class="plane-track-wrap">
+          <div class="plane-track-rail">
+            <div class="plane-track-fill" id="drawerPlaneFill"></div>
+            <span class="track-plane" id="drawerTrackPlane" aria-hidden="true">✈</span>
+          </div>
+          <div class="pipeline-stepper" id="drawerPipeline">
+            <button type="button" class="pipe-step" data-pipe="Saved">Saved</button>
+            <button type="button" class="pipe-step" data-pipe="Applied">Applied</button>
+            <button type="button" class="pipe-step" data-pipe="Interview">Interview</button>
+            <button type="button" class="pipe-step" data-pipe="Offer">Offer</button>
+          </div>
         </div>
       </div>
 
       <div class="drawer-score-card">
         <div id="drawerScoreRing"></div>
-        <div>
+        <div style="flex:1;">
           <strong style="display:block;font-size:0.92rem;">Match Breakdown</strong>
-          <div id="drawerReasons" class="drawer-reasons"></div>
-          <div id="drawerWarnings" class="drawer-warnings"></div>
+          <div id="drawerBars" class="match-bars"></div>
         </div>
       </div>
 
@@ -693,7 +780,7 @@
 
     <div class="drawer-footer">
       <button class="btn secondary" id="drawerTailorBtn">Tailor CV</button>
-      <button class="btn primary" id="drawerApplyBtn">Apply ↗</button>
+      <button class="btn primary magnetic" id="drawerApplyBtn">Apply ↗</button>
     </div>
   </aside>
 
@@ -775,7 +862,7 @@
         <div class="field"><label>Tags (comma-separated)</label><input id="mTags" type="text" placeholder="Python, Graduate" /></div>
       </div>
       <div class="field"><label>Job Description</label><textarea id="mDesc" rows="4" placeholder="Paste description to match skills & visa rules..."></textarea></div>
-      <div id="importError" class="banner hidden" style="border-color: rgba(239, 68, 68, 0.5); background: rgba(239, 68, 68, 0.14); color: #fca5a5;"></div>
+      <div id="importError" class="banner hidden" style="border-color: rgba(239, 68, 68, 0.5); background: rgba(239, 68, 68, 0.14); color: #b91c1c;"></div>
       <div class="actions-row right">
         <button class="btn secondary" id="btnCancelImport">Cancel</button>
         <button class="btn primary" id="btnSubmitImport">Add Job</button>

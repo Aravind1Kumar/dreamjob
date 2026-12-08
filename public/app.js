@@ -1,6 +1,6 @@
 const state = {
-  section: 'graduate', // 'graduate' | 'sponsored' | 'internships' | 'all'
-  viewMode: 'list', // 'list' | 'map'
+  section: 'graduate',
+  viewMode: 'list',
   mapCity: '',
   visaStage: 'student',
   jobs: [],
@@ -22,7 +22,7 @@ const VISA_STAGE_INFO = {
     badge: 'Stage 1 · Current Study',
     title: 'UK Student Visa',
     visaStatusValue: 'Student Visa (Summer Intern Eligible, Need Grad Sponsorship)',
-    desc: 'Permits full-time summer internships during university holidays and assessed industrial placements without separate employer sponsorship.',
+    desc: 'Permits full-time summer internships during university holidays and assessed industrial placements without separate sponsorship.',
     cta: 'Show Internships',
     action: () => {
       setVisaValue('Student / Intern Friendly', 'Student / Intern Friendly');
@@ -33,7 +33,7 @@ const VISA_STAGE_INFO = {
     badge: 'Stage 2 · Post-Study Bridge',
     title: 'Graduate Route Visa',
     visaStatusValue: 'UK Graduate Route Visa',
-    desc: 'Gives eligible UK graduates 2 years (3 for PhD) of unrestricted work authorization—ideal while transitioning into a sponsored role.',
+    desc: 'Gives eligible UK graduates 2 years (3 for PhD) of unrestricted work authorization while transitioning into a sponsored role.',
     cta: 'Show Graduate Roles',
     action: () => {
       setVisaValue('Any', 'Any Visa');
@@ -44,7 +44,7 @@ const VISA_STAGE_INFO = {
     badge: 'Stage 3 · Long-Term Sponsorship',
     title: 'Skilled Worker Visa',
     visaStatusValue: 'Need Skilled Worker Visa Sponsorship',
-    desc: 'Long-term employer sponsorship. Recent graduates under 26 or switching from Student/Graduate visas qualify for the UK new-entrant floor (£33,400+ or 70% going rate).',
+    desc: 'Long-term employer sponsorship. Recent graduates under 26 or switching from Student/Graduate visas qualify for the UK new-entrant floor.',
     cta: 'Show Sponsored Jobs',
     action: () => {
       setVisaValue('Skilled Worker / Work Visa', 'Skilled Worker / Work Visa');
@@ -53,20 +53,37 @@ const VISA_STAGE_INFO = {
   }
 };
 
-// 8 requested UK cities on stylised map
+// 8 UK cities with map coordinates + zoom offsets
 const UK_MAP_PINS = [
-  { city: 'Edinburgh', x: 52, y: 31 },
-  { city: 'Glasgow', x: 42, y: 33 },
-  { city: 'Leeds', x: 58, y: 54 },
-  { city: 'Manchester', x: 50, y: 58 },
-  { city: 'Birmingham', x: 54, y: 69 },
-  { city: 'Cambridge', x: 74, y: 72 },
-  { city: 'Bristol', x: 46, y: 80 },
-  { city: 'London', x: 71, y: 80 }
+  { city: 'Edinburgh', x: 52, y: 31, zx: -5, zy: 24 },
+  { city: 'Glasgow', x: 42, y: 33, zx: 12, zy: 22 },
+  { city: 'Leeds', x: 58, y: 54, zx: -10, zy: -4 },
+  { city: 'Manchester', x: 50, y: 58, zx: 0, zy: -8 },
+  { city: 'Birmingham', x: 54, y: 69, zx: -5, zy: -22 },
+  { city: 'Cambridge', x: 74, y: 72, zx: -26, zy: -25 },
+  { city: 'Bristol', x: 46, y: 80, zx: 8, zy: -34 },
+  { city: 'London', x: 71, y: 80, zx: -24, zy: -34 }
 ];
 
 const PIPELINE_STEPS = ['Saved', 'Applied', 'Interview', 'Offer'];
 const DAWN_WEIGHTS = { Saved: 1, 'Ready to Apply': 1, Applied: 2, 'Assessment / OA': 3, Interview: 3, Offer: 5 };
+
+const SUGGESTION_POOL = [
+  { label: 'Software Engineering', type: 'Role', target: 'query' },
+  { label: 'Quant Developer', type: 'Role', target: 'query' },
+  { label: 'Data Science', type: 'Role', target: 'query' },
+  { label: 'Product Management', type: 'Role', target: 'query' },
+  { label: 'Python', type: 'Skill', target: 'query' },
+  { label: 'C++', type: 'Skill', target: 'query' },
+  { label: 'TypeScript', type: 'Skill', target: 'query' },
+  { label: 'PyTorch', type: 'Skill', target: 'query' },
+  { label: 'London', type: 'City', target: 'location' },
+  { label: 'Manchester', type: 'City', target: 'location' },
+  { label: 'Edinburgh', type: 'City', target: 'location' },
+  { label: 'Cambridge', type: 'City', target: 'location' },
+  { label: 'Bristol', type: 'City', target: 'location' },
+  { label: 'Remote', type: 'Mode', target: 'location' }
+];
 
 const $ = (id) => document.getElementById(id);
 
@@ -101,7 +118,27 @@ function showToast(message) {
   }, 2600);
 }
 
-function fireGoldConfetti() {
+function spawnSparkles(el) {
+  if (!el || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  const rect = el.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  for (let i = 0; i < 8; i++) {
+    const sp = document.createElement('span');
+    sp.className = 'sparkle-burst';
+    sp.textContent = i % 2 === 0 ? '✦' : '•';
+    const angle = (Math.PI * 2 * i) / 8;
+    const dist = 22 + Math.random() * 18;
+    sp.style.left = `${cx}px`;
+    sp.style.top = `${cy}px`;
+    sp.style.setProperty('--tx', `${Math.cos(angle) * dist}px`);
+    sp.style.setProperty('--ty', `${Math.sin(angle) * dist}px`);
+    document.body.appendChild(sp);
+    setTimeout(() => sp.remove(), 580);
+  }
+}
+
+function fireGoldConfetti(count = 90) {
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
   const canvas = $('confettiCanvas');
   if (!canvas) return;
@@ -110,15 +147,15 @@ function fireGoldConfetti() {
   canvas.height = window.innerHeight;
   canvas.classList.remove('hidden');
 
-  const colors = ['#F5B84B', '#FDE68A', '#6366F1', '#34D399', '#FFFFFF'];
-  const pieces = Array.from({ length: 85 }, () => ({
+  const colors = ['#F5B84B', '#FDE68A', '#5B5BF0', '#10B981', '#FFFFFF'];
+  const pieces = Array.from({ length: count }, () => ({
     x: Math.random() * canvas.width,
-    y: -20 - Math.random() * 140,
+    y: -20 - Math.random() * 120,
     vx: (Math.random() - 0.5) * 6,
     vy: 3 + Math.random() * 5,
     size: 5 + Math.random() * 6,
     rot: Math.random() * Math.PI * 2,
-    vrot: (Math.random() - 0.5) * 0.25,
+    vrot: (Math.random() - 0.5) * 0.24,
     color: colors[Math.floor(Math.random() * colors.length)]
   }));
 
@@ -138,29 +175,44 @@ function fireGoldConfetti() {
       ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.65);
       ctx.restore();
     }
-    if (frames < 110) requestAnimationFrame(tick);
+    if (frames < 105) requestAnimationFrame(tick);
     else canvas.classList.add('hidden');
   }
   requestAnimationFrame(tick);
 }
 
-function updateDawnProgress(apps = state.applications) {
+function updateJourneyBar(apps = state.applications) {
   let pts = 0;
-  for (const a of apps) {
-    pts += DAWN_WEIGHTS[a.status] || 0;
-  }
-  const pct = Math.min(100, Math.round((pts / 10) * 100));
+  for (const a of apps) pts += DAWN_WEIGHTS[a.status] || 0;
+  const stageBonus = state.visaStage === 'skilled' ? 2 : state.visaStage === 'graduate' ? 1 : 0;
+  const pct = Math.min(100, Math.round(((pts + stageBonus) / 10) * 100));
   if ($('dawnFill')) $('dawnFill').style.width = `${pct}%`;
   if ($('dawnPct')) $('dawnPct').textContent = `${pct}%`;
-  if ($('heroDawnOverlay')) $('heroDawnOverlay').style.opacity = (pct / 100 * 0.95).toFixed(2);
-  try {
-    localStorage.setItem('dreamjob_dawn_pct', String(pct));
-  } catch {}
+  if ($('heroDawnOverlay')) $('heroDawnOverlay').style.opacity = ((pct / 100) * 0.95).toFixed(2);
 }
 
 function switchTab(tabName) {
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tabName));
   document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === `tab-${tabName}`));
+}
+
+function applyTheme(theme) {
+  const next = theme === 'dark' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', next);
+  $('themeIconSun')?.classList.toggle('hidden', next !== 'dark');
+  $('themeIconMoon')?.classList.toggle('hidden', next === 'dark');
+  try {
+    localStorage.setItem('dreamjob_theme', next);
+  } catch {}
+}
+
+function initHeadlineWordAnimation() {
+  const el = $('heroHeadline');
+  if (!el) return;
+  const words = el.textContent.trim().split(/\s+/);
+  el.innerHTML = words
+    .map((w, i) => `<span class="hero-word" style="animation-delay:${i * 55}ms">${escapeHtml(w)}</span>`)
+    .join(' ');
 }
 
 function setVisaValue(value, label) {
@@ -203,16 +255,16 @@ function renderSkeletons(containerId, count = 6) {
       <div class="skeleton-card" aria-hidden="true">
         <div style="display:flex;justify-content:space-between;gap:10px;">
           <div style="display:flex;gap:10px;flex:1;">
-            <div class="skel" style="width:40px;height:40px;"></div>
+            <div class="skel" style="width:42px;height:42px;"></div>
             <div style="flex:1;display:flex;flex-direction:column;gap:6px;">
               <div class="skel" style="height:15px;width:72%;"></div>
               <div class="skel" style="height:12px;width:48%;"></div>
             </div>
           </div>
-          <div class="skel" style="width:44px;height:44px;border-radius:50%;"></div>
+          <div class="skel" style="width:46px;height:46px;border-radius:50%;"></div>
         </div>
         <div class="skel" style="height:22px;width:65%;"></div>
-        <div class="skel" style="height:36px;width:100%;"></div>
+        <div class="skel" style="height:34px;width:100%;"></div>
       </div>`
     )
     .join('');
@@ -226,11 +278,11 @@ function getInitials(company = '') {
 
 function getAvatarGradient(company = '') {
   const gradients = [
-    'linear-gradient(135deg, #6366f1, #3b82f6)',
-    'linear-gradient(135deg, #8b5cf6, #6366f1)',
-    'linear-gradient(135deg, #0ea5e9, #6366f1)',
-    'linear-gradient(135deg, #f5b84b, #6366f1)',
-    'linear-gradient(135deg, #10b981, #0ea5e9)'
+    'linear-gradient(135deg, #5B5BF0, #818CF8)',
+    'linear-gradient(135deg, #7C3AED, #5B5BF0)',
+    'linear-gradient(135deg, #0EA5E9, #5B5BF0)',
+    'linear-gradient(135deg, #F5B84B, #5B5BF0)',
+    'linear-gradient(135deg, #10B981, #0EA5E9)'
   ];
   let hash = 0;
   for (let i = 0; i < company.length; i++) hash = (hash * 31 + company.charCodeAt(i)) | 0;
@@ -245,21 +297,29 @@ function renderScoreRing(score = 50) {
     <div class="score-ring" title="Profile Match Score: ${score}%">
       <svg viewBox="0 0 46 46">
         <circle class="ring-bg" cx="23" cy="23" r="${r}"></circle>
-        <circle class="ring-fg" cx="23" cy="23" r="${r}" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}"></circle>
+        <circle class="ring-fg" cx="23" cy="23" r="${r}" style="--ring-c:${c.toFixed(1)};--ring-target:${offset.toFixed(1)}"></circle>
       </svg>
       <div class="ring-val">${score}%</div>
     </div>`;
 }
 
+// DATA FIX: accurate relative dates (<= 90 days)
 function getDateMeta(postedAt = '') {
   if (!postedAt) return { label: 'Posted recently', isNew: false };
-  const parsed = new Date(postedAt);
-  if (Number.isNaN(parsed.getTime())) return { label: `Posted ${postedAt}`, isNew: false };
-  const diffDays = Math.max(0, Math.floor((Date.now() - parsed.getTime()) / 86400000));
-  let label = `Posted ${diffDays} days ago`;
+  const isoMatch = String(postedAt).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const parsed = isoMatch
+    ? new Date(Date.UTC(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3])))
+    : new Date(postedAt);
+  if (Number.isNaN(parsed.getTime())) return { label: 'Posted recently', isNew: false };
+  const diffDays = Math.max(0, Math.min(90, Math.floor((Date.now() - parsed.getTime()) / 86400000)));
+  let label;
   if (diffDays === 0) label = 'Posted today';
-  else if (diffDays === 1) label = 'Posted 1 day ago';
-  else if (diffDays > 30) label = `Posted ${Math.floor(diffDays / 30)} mo ago`;
+  else if (diffDays === 1) label = '1 day ago';
+  else if (diffDays < 7) label = `${diffDays} days ago`;
+  else if (diffDays < 14) label = '1 week ago';
+  else if (diffDays < 30) label = `${Math.floor(diffDays / 7)} weeks ago`;
+  else if (diffDays < 60) label = '1 month ago';
+  else label = '2 months ago';
   return { label, isNew: diffDays < 4 };
 }
 
@@ -271,7 +331,7 @@ function getStageAwareVisaDisplay(job) {
   if (state.visaStage === 'student') {
     if (sig === 'Likely Sponsors' || sig === 'Visa Friendly / Student OK') {
       return {
-        text: job.level === 'Internship' || job.level === 'Industrial Placement' ? 'Likely sponsors / Student OK' : 'Likely sponsors',
+        text: job.level === 'Internship' || job.level === 'Industrial Placement' ? 'Likely sponsors · Student OK' : 'Likely sponsors',
         cls: 'visa-ok',
         tip: job.visa_notes || 'Supports Student Visa internships or Skilled Worker return offers.'
       };
@@ -284,7 +344,6 @@ function getStageAwareVisaDisplay(job) {
     }
     return { text: 'Graduate Route OK', cls: 'visa-ok', tip: 'Unrestricted work permitted during 2-year Graduate Route; verify long-term sponsorship.' };
   }
-  // skilled worker stage
   if (sig === 'Likely Sponsors' || sig === 'Visa Friendly / Student OK') {
     return { text: 'Likely sponsors', cls: 'visa-ok', tip: job.visa_notes || 'Known Skilled Worker sponsor.' };
   }
@@ -298,11 +357,12 @@ function setActiveSection(section) {
     card.classList.toggle('active', card.dataset.section === section);
   });
   $('btnShowAllSections').textContent = section === 'all' ? 'Viewing All' : 'Show All';
-  loadJobs(false);
+  loadJobs(false, true);
 }
 
 function setViewMode(mode) {
   state.viewMode = mode;
+  $('viewToggle')?.classList.toggle('map-active', mode === 'map');
   document.querySelectorAll('.vt-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === mode));
   $('listViewContainer').classList.toggle('hidden', mode !== 'list');
   $('mapViewContainer').classList.toggle('hidden', mode !== 'map');
@@ -312,10 +372,10 @@ function setViewMode(mode) {
 let liveFilterTimer = null;
 function scheduleLiveFilter() {
   clearTimeout(liveFilterTimer);
-  liveFilterTimer = setTimeout(() => loadJobs(false), 110);
+  liveFilterTimer = setTimeout(() => loadJobs(false, true), 110);
 }
 
-async function loadJobs(showSkeleton = true) {
+async function loadJobs(showSkeleton = true, animateShuffle = false) {
   if (showSkeleton && state.viewMode === 'list') {
     if (state.section === 'internships') {
       renderSkeletons('summerInternshipsList', 3);
@@ -323,6 +383,8 @@ async function loadJobs(showSkeleton = true) {
     } else {
       renderSkeletons('jobsList', 6);
     }
+  } else if (animateShuffle && state.viewMode === 'list') {
+    document.querySelectorAll('#listViewContainer .job-card').forEach((c) => c.classList.add('shrinking'));
   }
 
   const params = new URLSearchParams({
@@ -378,20 +440,21 @@ async function loadJobs(showSkeleton = true) {
 
   renderUkMapPins(data.cityCounts || {});
   if (state.viewMode === 'map') renderMapJobs();
-  if (state.activeDrawerJobId) openJobDrawer(state.activeDrawerJobId);
+  if (state.activeDrawerJobId) openJobDrawer(state.activeDrawerJobId, true);
 }
 
 function renderJobCardsHtml(jobs) {
   if (!jobs.length) {
     return `
       <div class="card empty-state">
+        <img src="/assets/empty-isometric.jpg" alt="" style="width:140px;border-radius:16px;margin-bottom:12px;" />
         <p class="muted" style="margin-bottom:12px;">No roles match yet. Try clearing a filter.</p>
         <button type="button" class="btn secondary small" data-action="reset-empty">Reset filters</button>
       </div>`;
   }
 
   return jobs
-    .map((j) => {
+    .map((j, idx) => {
       const checked = state.selectedIds.has(j.id) ? 'checked' : '';
       const isSaved = Boolean(j.application_status);
       const isApplied = j.application_status === 'Applied';
@@ -400,7 +463,7 @@ function renderJobCardsHtml(jobs) {
       const dateMeta = getDateMeta(j.posted_at);
 
       return `
-      <article class="job-card" data-card-id="${escapeHtml(j.id)}" tabindex="0">
+      <article class="job-card" data-card-id="${escapeHtml(j.id)}" tabindex="0" style="animation-delay:${Math.min(idx * 35, 240)}ms">
         <div>
           <div class="job-top">
             <div class="job-identity">
@@ -424,12 +487,12 @@ function renderJobCardsHtml(jobs) {
           <div class="job-meta-row">
             ${j.salary ? `<span>${escapeHtml(j.salary)}</span><span>·</span>` : ''}
             <span>${escapeHtml(dateMeta.label)}</span>
-            ${j.application_status ? `<span>· <strong style="color:#F5B84B;">${isApplied ? 'Applied ✓' : escapeHtml(j.application_status)}</strong></span>` : ''}
+            ${j.application_status && !isApplied ? `<span>· <strong style="color:var(--gold-text);">${escapeHtml(j.application_status)}</strong></span>` : ''}
           </div>
         </div>
 
         <div class="job-footer">
-          <button class="btn primary small" data-action="apply" data-id="${escapeHtml(j.id)}">${isApplied ? 'Applied ↗' : 'Apply'}</button>
+          <button class="btn ${isApplied ? 'applied-btn' : 'primary'} small magnetic" data-action="apply" data-id="${escapeHtml(j.id)}">${isApplied ? '✓ Applied' : 'Apply'}</button>
           <div class="icon-actions-row">
             <button class="icon-btn has-tooltip ${isSaved ? 'saved' : ''}" data-action="save" data-id="${escapeHtml(j.id)}" data-tooltip="${isSaved ? 'Saved in pipeline' : 'Save job'}" aria-label="Save job">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="${isSaved ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2">
@@ -451,18 +514,32 @@ function renderJobCardsHtml(jobs) {
 function renderUkMapPins(cityCounts) {
   const layer = $('ukMapPins');
   if (!layer) return;
-  layer.innerHTML = UK_MAP_PINS.map((pin) => {
+  layer.innerHTML = UK_MAP_PINS.map((pin, idx) => {
     const count = cityCounts[pin.city] ?? 0;
     const active = state.mapCity.toLowerCase() === pin.city.toLowerCase() ? 'active' : '';
     return `
-      <button type="button" class="map-pin ${active}" data-city="${escapeHtml(pin.city)}" style="left:${pin.x}%;top:${pin.y}%;">
+      <button type="button" class="map-pin ${active}" data-city="${escapeHtml(pin.city)}" style="left:${pin.x}%;top:${pin.y}%;animation-delay:${idx * 65}ms">
         <span class="map-pin-dot"></span>
         <span>${escapeHtml(pin.city)} (${count})</span>
+        <span class="map-pin-hovercard">${count} open role${count === 1 ? '' : 's'} in ${escapeHtml(pin.city)}</span>
       </button>`;
   }).join('');
 }
 
+function applyMapZoom() {
+  const zoomLayer = $('ukMapZoomLayer');
+  if (!zoomLayer) return;
+  if (!state.mapCity) {
+    zoomLayer.style.transform = 'scale(1) translate3d(0, 0, 0)';
+    return;
+  }
+  const pin = UK_MAP_PINS.find((p) => p.city.toLowerCase() === state.mapCity.toLowerCase());
+  if (!pin) return;
+  zoomLayer.style.transform = `scale(1.45) translate3d(${pin.zx}%, ${pin.zy}%, 0)`;
+}
+
 function renderMapJobs() {
+  applyMapZoom();
   const filtered = state.mapCity
     ? state.jobs.filter((j) => `${j.location} ${j.country}`.toLowerCase().includes(state.mapCity.toLowerCase()))
     : state.jobs;
@@ -491,6 +568,8 @@ function setVisaJourneyStage(stage, openPopover = false, persist = false) {
     $('visaPopover').classList.remove('hidden');
   }
 
+  updateJourneyBar();
+
   if (persist && info && state.profile) {
     api('/api/profile', {
       method: 'PUT',
@@ -508,8 +587,8 @@ function closeVisaPopover() {
   document.querySelectorAll('#visaJourney .vj-step').forEach((b) => b.setAttribute('aria-expanded', 'false'));
 }
 
-// --- RIGHT-SIDE PREVIEW DRAWER + 4-STEP PIPELINE ---
-function openJobDrawer(jobId) {
+// --- SPRING PREVIEW DRAWER + MOVING PLANE TRACK + ANIMATED BARS ---
+function openJobDrawer(jobId, keepOpen = false) {
   const job = state.jobs.find((j) => j.id === jobId);
   if (!job) return;
   state.activeDrawerJobId = jobId;
@@ -520,18 +599,32 @@ function openJobDrawer(jobId) {
   $('drawerMeta').textContent = `${job.company} · ${job.location}`;
   $('drawerScoreRing').innerHTML = renderScoreRing(job.match?.score || 50);
 
-  // 4-step pipeline highlight
+  // Pipeline + moving plane track
   const currentStatus = job.application_status || '';
   const stepIdx = PIPELINE_STEPS.indexOf(currentStatus);
   document.querySelectorAll('#drawerPipeline .pipe-step').forEach((btn, i) => {
     btn.classList.toggle('current', i === stepIdx);
     btn.classList.toggle('done', stepIdx > i);
   });
+  const pct = stepIdx >= 0 ? (stepIdx / 3) * 100 : 4;
+  $('drawerPlaneFill').style.width = `${pct}%`;
+  $('drawerTrackPlane').style.left = `${pct}%`;
 
-  const reasons = job.match?.reasons || [];
-  const warnings = job.match?.warnings || [];
-  $('drawerReasons').innerHTML = reasons.length ? reasons.map((r) => `✓ ${escapeHtml(r)}`).join('<br>') : 'General profile alignment';
-  $('drawerWarnings').innerHTML = warnings.length ? warnings.map((w) => `⚠ ${escapeHtml(w)}`).join('<br>') : '';
+  // Animated match breakdown bars
+  const score = job.match?.score || 50;
+  const matched = job.match?.matchedSkills || [];
+  const missing = job.match?.missingSkills || [];
+  const totalSkills = Math.max(1, matched.length + missing.length);
+  const skillPct = Math.round((matched.length / totalSkills) * 100);
+  const visaPct = job.visa_signal === 'No Sponsorship' ? 15 : (job.visa_signal === 'Check Policy' ? 60 : 95);
+  $('drawerBars').innerHTML = `
+    <div class="mb-row"><span>Overall Fit</span><div class="mb-rail"><div class="mb-fill" style="width:${score}%"></div></div><strong>${score}%</strong></div>
+    <div class="mb-row"><span>Skills</span><div class="mb-rail"><div class="mb-fill" style="width:${skillPct}%"></div></div><strong>${skillPct}%</strong></div>
+    <div class="mb-row"><span>Visa Fit</span><div class="mb-rail"><div class="mb-fill" style="width:${visaPct}%"></div></div><strong>${visaPct}%</strong></div>
+  `;
+  requestAnimationFrame(() => {
+    document.querySelectorAll('#drawerBars .mb-fill').forEach((bar) => bar.classList.add('filled'));
+  });
 
   const visaInfo = getStageAwareVisaDisplay(job);
   $('drawerBadges').innerHTML = `
@@ -543,8 +636,6 @@ function openJobDrawer(jobId) {
   `;
   $('drawerVisaInfo').textContent = job.visa_notes || visaInfo.tip;
 
-  const matched = job.match?.matchedSkills || [];
-  const missing = job.match?.missingSkills || [];
   $('drawerMatchedSkills').innerHTML = matched.length
     ? matched.map((s) => `<span class="badge visa-ok">✓ ${escapeHtml(s)}</span>`).join('')
     : '<span class="muted small">No matched skills from your CV yet.</span>';
@@ -563,19 +654,30 @@ function openJobDrawer(jobId) {
   $('drawerDesc').textContent = job.description || 'No description provided.';
   $('drawerBackdrop').classList.remove('hidden');
   $('jobDrawer').classList.remove('hidden');
+  if (!keepOpen) {
+    requestAnimationFrame(() => $('jobDrawer').classList.add('open'));
+  } else {
+    $('jobDrawer').classList.add('open');
+  }
 }
 
 function closeJobDrawer() {
+  $('jobDrawer').classList.remove('open');
   $('drawerBackdrop').classList.add('hidden');
-  $('jobDrawer').classList.add('hidden');
+  setTimeout(() => {
+    if (!$('jobDrawer').classList.contains('open')) $('jobDrawer').classList.add('hidden');
+  }, 240);
   state.activeDrawerJobId = null;
 }
 
-async function updateJobPipelineStatus(jobId, status, { openPortal = false } = {}) {
+async function updateJobPipelineStatus(jobId, status, { openPortal = false, triggerEl = null } = {}) {
   const job = state.jobs.find((j) => j.id === jobId);
   if (openPortal && job?.apply_url && job.apply_url !== '#') {
     window.open(job.apply_url, '_blank', 'noopener');
   }
+
+  if (status === 'Saved' && triggerEl) spawnSparkles(triggerEl);
+  if (status === 'Applied') fireGoldConfetti(42);
 
   await api('/api/applications', {
     method: 'POST',
@@ -588,7 +690,7 @@ async function updateJobPipelineStatus(jobId, status, { openPortal = false } = {
   if (status === 'Saved') showToast('Saved');
   else if (status === 'Applied') showToast('Marked as applied');
   else if (status === 'Offer') {
-    fireGoldConfetti();
+    fireGoldConfetti(120);
     showToast('Offer! The sky is turning to dawn.');
   } else {
     showToast(`Moved to ${status}`);
@@ -796,6 +898,7 @@ async function submitQuickApply(status) {
 
   await loadApplications();
   await loadJobs(false);
+  if (status === 'Applied') fireGoldConfetti(42);
   showToast(status === 'Applied' ? 'Marked as applied' : 'Saved');
 
   if (state.batchQueue.length > 1 && state.batchIndex < state.batchQueue.length - 1) {
@@ -830,9 +933,10 @@ async function saveActiveApplication(overrideStatus = null) {
   await loadApplications();
   await loadJobs(false);
   if (status === 'Offer') {
-    fireGoldConfetti();
+    fireGoldConfetti(120);
     showToast('Offer! The sky is turning to dawn.');
   } else {
+    if (status === 'Applied') fireGoldConfetti(42);
     showToast(status === 'Applied' ? 'Marked as applied' : 'Saved');
   }
 }
@@ -842,7 +946,7 @@ async function loadApplications() {
   const apps = await api('/api/applications');
   state.applications = apps;
   renderTracker(apps);
-  updateDawnProgress(apps);
+  updateJourneyBar(apps);
 }
 
 function renderTracker(apps) {
@@ -1004,7 +1108,35 @@ function resetAllFilters() {
   $('fWorkMode').value = 'All';
   $('fExclude').value = '';
   state.mapCity = '';
-  loadJobs(false);
+  $('searchSuggestions').classList.add('hidden');
+  loadJobs(false, true);
+}
+
+// --- AUTOCOMPLETE SUGGESTIONS ---
+function updateSuggestions(text, targetInput) {
+  const menu = $('searchSuggestions');
+  const q = text.trim().toLowerCase();
+  if (!q) {
+    menu.classList.add('hidden');
+    return;
+  }
+  const matches = SUGGESTION_POOL.filter(
+    (s) => s.target === targetInput && s.label.toLowerCase().includes(q) && s.label.toLowerCase() !== q
+  ).slice(0, 6);
+  if (!matches.length) {
+    menu.classList.add('hidden');
+    return;
+  }
+  menu.innerHTML = matches
+    .map(
+      (m) => `
+      <button type="button" class="sugg-item" data-sugg-val="${escapeHtml(m.label)}" data-sugg-target="${m.target}">
+        <span>${escapeHtml(m.label)}</span>
+        <span class="sugg-type">${m.type}</span>
+      </button>`
+    )
+    .join('');
+  menu.classList.remove('hidden');
 }
 
 // --- EVENT WIRING ---
@@ -1028,11 +1160,11 @@ function handleJobCardAction(e) {
     }
     const jobId = btn.dataset.id;
     if (action === 'apply') {
-      updateJobPipelineStatus(jobId, 'Applied', { openPortal: true });
+      updateJobPipelineStatus(jobId, 'Applied', { openPortal: true, triggerEl: btn });
     } else if (action === 'prepare') {
       openApplyStudio(jobId);
     } else if (action === 'save') {
-      updateJobPipelineStatus(jobId, 'Saved');
+      updateJobPipelineStatus(jobId, 'Saved', { triggerEl: btn });
     }
     return;
   }
@@ -1042,11 +1174,76 @@ function handleJobCardAction(e) {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+  // Init theme (Light default, optional Dark toggle)
+  let savedTheme = 'light';
+  try { savedTheme = localStorage.getItem('dreamjob_theme') || 'light'; } catch {}
+  applyTheme(savedTheme);
+  $('themeToggle').addEventListener('click', () => {
+    const cur = document.documentElement.getAttribute('data-theme');
+    applyTheme(cur === 'dark' ? 'light' : 'dark');
+  });
+
+  initHeadlineWordAnimation();
+
+  // Scroll Reveal Observer
+  const io = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) entry.target.classList.add('in-view');
+      });
+    },
+    { threshold: 0.08 }
+  );
+  document.querySelectorAll('.reveal-section').forEach((el) => io.observe(el));
+
+  // Desktop cursor glow + hero parallax + magnetic buttons
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const finePointer = window.matchMedia?.('(pointer: fine)').matches;
+  if (!reducedMotion && finePointer) {
+    const cursorEl = $('cursorGlow');
+    document.addEventListener('mousemove', (e) => {
+      if (cursorEl) cursorEl.style.transform = `translate3d(${e.clientX - 140}px, ${e.clientY - 140}px, 0)`;
+    }, { passive: true });
+
+    const heroEl = $('heroSection');
+    heroEl?.addEventListener('mousemove', (e) => {
+      const rect = heroEl.getBoundingClientRect();
+      const nx = (e.clientX - rect.left) / rect.width - 0.5;
+      const ny = (e.clientY - rect.top) / rect.height - 0.5;
+      document.querySelectorAll('#heroParallaxStage .parallax-layer').forEach((layer) => {
+        const d = Number(layer.dataset.depth || 0.04) * 320;
+        layer.style.transform = `translate3d(${nx * d}px, ${ny * d}px, 0)`;
+      });
+    }, { passive: true });
+
+    document.querySelectorAll('#categoryCards .cat-card').forEach((card) => {
+      card.addEventListener('mousemove', (e) => {
+        const r = card.getBoundingClientRect();
+        const rx = ((e.clientY - r.top) / r.height - 0.5) * -8;
+        const ry = ((e.clientX - r.left) / r.width - 0.5) * 10;
+        card.style.transform = `translate3d(0, -3px, 0) rotateX(${rx.toFixed(1)}deg) rotateY(${ry.toFixed(1)}deg)`;
+      });
+      card.addEventListener('mouseleave', () => { card.style.transform = ''; });
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      const mag = e.target.closest('.magnetic');
+      document.querySelectorAll('.magnetic').forEach((b) => {
+        if (b !== mag) b.style.transform = '';
+      });
+      if (mag) {
+        const r = mag.getBoundingClientRect();
+        const dx = ((e.clientX - r.left) / r.width - 0.5) * 6;
+        const dy = ((e.clientY - r.top) / r.height - 0.5) * 4;
+        mag.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+      }
+    }, { passive: true });
+  }
+
   document.querySelectorAll('.tab').forEach((btn) =>
     btn.addEventListener('click', () => switchTab(btn.dataset.tab))
   );
 
-  // Hero video fallback + category hover videos
   const hv = $('heroVideo');
   hv?.addEventListener('error', () => { hv.style.display = 'none'; });
 
@@ -1055,13 +1252,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (vid) {
       vid.addEventListener('loadeddata', () => vid.classList.add('has-video'));
       vid.addEventListener('error', () => vid.remove());
-      card.addEventListener('mouseenter', () => {
-        if (vid.classList.contains('has-video')) vid.play().catch(() => {});
-      });
-      card.addEventListener('mouseleave', () => {
-        vid.pause();
-        vid.currentTime = 0;
-      });
+      card.addEventListener('mouseenter', () => { if (vid.classList.contains('has-video')) vid.play().catch(() => {}); });
+      card.addEventListener('mouseleave', () => { vid.pause(); vid.currentTime = 0; });
     }
   });
 
@@ -1079,18 +1271,27 @@ document.addEventListener('DOMContentLoaded', async () => {
     setVisaValue(opt.dataset.value, opt.textContent.trim());
     visaMenu.classList.add('hidden');
     visaTrigger.setAttribute('aria-expanded', 'false');
-    loadJobs(false);
+    loadJobs(false, true);
   });
 
-  // Visa Stepper + Popover (updates user's stage + sponsorship badges)
+  // Live Autocomplete Suggestions
+  $('searchSuggestions').addEventListener('click', (e) => {
+    const item = e.target.closest('.sugg-item');
+    if (!item) return;
+    if (item.dataset.suggTarget === 'location') $('fLocation').value = item.dataset.suggVal;
+    else $('fQuery').value = item.dataset.suggVal;
+    $('searchSuggestions').classList.add('hidden');
+    loadJobs(false, true);
+  });
+
+  // Visa Stepper + Popover
   document.querySelectorAll('#visaJourney .vj-step').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       const stage = btn.dataset.stage;
       const alreadyOpen = !$('visaPopover').classList.contains('hidden') && state.visaStage === stage;
-      if (alreadyOpen) {
-        closeVisaPopover();
-      } else {
+      if (alreadyOpen) closeVisaPopover();
+      else {
         setVisaJourneyStage(stage, true, true);
         loadJobs(false);
       }
@@ -1109,12 +1310,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       visaMenu.classList.add('hidden');
       visaTrigger.setAttribute('aria-expanded', 'false');
     }
-    if (!e.target.closest('.visa-journey-wrap')) {
-      closeVisaPopover();
-    }
+    if (!e.target.closest('.visa-journey-wrap')) closeVisaPopover();
+    if (!e.target.closest('.hero-search-wrap')) $('searchSuggestions').classList.add('hidden');
   });
 
-  // Keyboard shortcuts: "/" focuses search, "Esc" closes overlays, Enter opens focused card
   document.addEventListener('keydown', (e) => {
     const tag = document.activeElement?.tagName;
     const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
@@ -1125,6 +1324,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     } else if (e.key === 'Escape') {
       visaMenu.classList.add('hidden');
       visaTrigger.setAttribute('aria-expanded', 'false');
+      $('searchSuggestions').classList.add('hidden');
       closeVisaPopover();
       closeJobDrawer();
       $('applyModal').classList.add('hidden');
@@ -1163,19 +1363,30 @@ document.addEventListener('DOMContentLoaded', async () => {
     $('moreFiltersPanel').classList.toggle('hidden');
   });
 
-  // 1. Live search & filter as user types
-  $('fQuery').addEventListener('input', scheduleLiveFilter);
-  $('fLocation').addEventListener('input', scheduleLiveFilter);
-  $('fCategory').addEventListener('change', () => loadJobs(false));
-  $('fWorkMode').addEventListener('change', () => loadJobs(false));
+  $('fQuery').addEventListener('input', (e) => {
+    updateSuggestions(e.target.value, 'query');
+    scheduleLiveFilter();
+  });
+  $('fLocation').addEventListener('input', (e) => {
+    updateSuggestions(e.target.value, 'location');
+    scheduleLiveFilter();
+  });
+  $('fCategory').addEventListener('change', () => loadJobs(false, true));
+  $('fWorkMode').addEventListener('change', () => loadJobs(false, true));
   $('fExclude').addEventListener('input', scheduleLiveFilter);
 
-  $('btnApplyFilters').addEventListener('click', () => loadJobs(false));
-  $('fQuery').addEventListener('keydown', (e) => e.key === 'Enter' && loadJobs(false));
-  $('fLocation').addEventListener('keydown', (e) => e.key === 'Enter' && loadJobs(false));
+  $('btnApplyFilters').addEventListener('click', () => {
+    $('searchSuggestions').classList.add('hidden');
+    loadJobs(false, true);
+  });
+  $('fQuery').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { $('searchSuggestions').classList.add('hidden'); loadJobs(false, true); }
+  });
+  $('fLocation').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { $('searchSuggestions').classList.add('hidden'); loadJobs(false, true); }
+  });
 
   $('btnResetFilters').addEventListener('click', resetAllFilters);
-
   $('btnSyncJobs').addEventListener('click', syncLiveJobs);
   $('btnGoDiscover').addEventListener('click', () => switchTab('discover'));
 
@@ -1183,7 +1394,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('internshipsContainer').addEventListener('click', handleJobCardAction);
   $('mapJobsList').addEventListener('click', handleJobCardAction);
 
-  // Drawer + 4-step pipeline
   $('btnCloseDrawer').addEventListener('click', closeJobDrawer);
   $('drawerBackdrop').addEventListener('click', closeJobDrawer);
   $('drawerPipeline').addEventListener('click', (e) => {
@@ -1222,10 +1432,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   $('btnPrintCv').addEventListener('click', () => {
     const win = $('cvPreviewFrame').contentWindow;
-    if (win) {
-      win.focus();
-      win.print();
-    }
+    if (win) { win.focus(); win.print(); }
   });
   $('btnDownloadCvHtml').addEventListener('click', () => downloadHtmlFile(state.activeCvHtml));
 
@@ -1233,10 +1440,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const btn = e.target.closest('button[data-copy-answer]');
     if (!btn) return;
     const ta = document.querySelector(`.screening-answer-input[data-idx="${btn.dataset.copyAnswer}"]`);
-    if (ta) {
-      navigator.clipboard?.writeText(ta.value);
-      showToast('Copied answer');
-    }
+    if (ta) { navigator.clipboard?.writeText(ta.value); showToast('Copied answer'); }
   });
 
   $('btnCloseApplyModal').addEventListener('click', () => $('applyModal').classList.add('hidden'));
@@ -1247,10 +1451,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     $('applyModal').classList.add('hidden');
     await openApplyStudio(state.qaJob.id);
   });
-  $('qaCopyCover').addEventListener('click', () => {
-    navigator.clipboard?.writeText($('qaCoverLetter').value);
-    showToast('Cover letter copied');
-  });
+  $('qaCopyCover').addEventListener('click', () => { navigator.clipboard?.writeText($('qaCoverLetter').value); showToast('Cover letter copied'); });
   $('qaCopyAllAnswers').addEventListener('click', () => {
     const text = [...document.querySelectorAll('#qaAnswers .answer-box')]
       .map((b) => `${b.querySelector('.q span').textContent}\n${b.querySelector('textarea').value}`)
@@ -1262,10 +1463,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const btn = e.target.closest('button[data-qa-copy]');
     if (!btn) return;
     const ta = document.querySelector(`.qa-answer-input[data-idx="${btn.dataset.qaCopy}"]`);
-    if (ta) {
-      navigator.clipboard?.writeText(ta.value);
-      showToast('Copied answer');
-    }
+    if (ta) { navigator.clipboard?.writeText(ta.value); showToast('Copied answer'); }
   });
   $('qaPrevRole').addEventListener('click', () => openQuickApply(state.batchQueue, state.batchIndex - 1));
   $('qaNextRole').addEventListener('click', () => openQuickApply(state.batchQueue, state.batchIndex + 1));
@@ -1372,7 +1570,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       $('mCompany').value = '';
       $('mDeadline').value = '';
       $('mDesc').value = '';
-      await loadJobs(false);
+      await loadJobs(false, true);
       showToast('Job added');
     } catch (err) {
       errEl.textContent = err.message;

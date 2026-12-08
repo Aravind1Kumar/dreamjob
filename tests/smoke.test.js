@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createAppServer } from '../server.js';
-import { parseDateToIso, extractClosingDate, evaluateJobExpiration } from '../src/matcher.js';
+import { parseDateToIso, extractClosingDate, evaluateJobExpiration, getJobAgeDays } from '../src/matcher.js';
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'roleradar-test-'));
 const dbPath = path.join(tmpDir, 'test.db');
@@ -167,7 +167,10 @@ test('expired application dates are rejected before adding to jobs section', asy
   const refDate = new Date('2026-12-09T00:00:00Z');
   assert.equal(parseDateToIso('05/12/2026'), '2026-12-05');
   assert.equal(parseDateToIso('15 December 2026'), '2026-12-15');
+  assert.ok(parseDateToIso('Dec 01').startsWith('202'));
   assert.equal(extractClosingDate('Application deadline: 01 Dec 2026 in London'), '2026-12-01');
+  assert.ok(getJobAgeDays('2021-05-01', refDate) > 90);
+  assert.equal(evaluateJobExpiration({ title: 'Stale Role', postedAt: '2021-05-01' }, refDate).is_expired, true);
 
   assert.equal(
     evaluateJobExpiration({ title: 'Grad SWE', description: 'Closing date: 2026-12-01' }, refDate).is_expired,

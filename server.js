@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { initDb, getProfile, updateProfile, getSettings, updateSettings } from './src/db.js';
-import { scoreJob, inferInternshipType, evaluateJobExpiration } from './src/matcher.js';
+import { scoreJob, inferInternshipType, evaluateJobExpiration, parseDateToIso } from './src/matcher.js';
 import { syncLiveSources, insertCustomJob, getSeedFallbackJobs } from './src/sources.js';
 import { buildApplicationPackage } from './src/tailor.js';
 
@@ -38,8 +38,10 @@ async function readBody(req) {
 }
 
 function hydrateJobRow(row) {
+  const normalizedPosted = parseDateToIso(row.posted_at) || row.posted_at || '';
   return {
     ...row,
+    posted_at: normalizedPosted,
     tags: safeParse(row.tags_json, []),
     internship_type: inferInternshipType(row.title, row.description, row.level)
   };
@@ -218,7 +220,8 @@ export function createAppServer({ dbPath, port = Number(process.env.PORT) || 345
             const exp = evaluateJobExpiration({
               title: job.title,
               description: job.description,
-              closingDate: job.closing_date
+              closingDate: job.closing_date,
+              postedAt: job.posted_at
             });
             if (exp.is_expired) return false;
             if (query) {

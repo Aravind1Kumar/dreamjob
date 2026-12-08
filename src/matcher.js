@@ -215,6 +215,32 @@ export function parseDateToIso(raw = '') {
     if (m) return toIsoDate(Number(monDY[3]), m, Number(monDY[2]));
   }
 
+  // Month + Day without year (e.g. "Dec 01" or "01 Dec") -> infer closest recent year
+  const now = new Date();
+  const curYear = now.getUTCFullYear();
+  const monD = s.match(/^\s*([A-Za-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?\s*$/i);
+  if (monD) {
+    const m = MONTHS[monD[1].toLowerCase()];
+    if (m) {
+      const candidate = toIsoDate(curYear, m, Number(monD[2]));
+      if (candidate && candidate > now.toISOString().slice(0, 10)) {
+        return toIsoDate(curYear - 1, m, Number(monD[2]));
+      }
+      return candidate;
+    }
+  }
+  const dMon = s.match(/^\s*(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]+)\s*$/i);
+  if (dMon) {
+    const m = MONTHS[dMon[2].toLowerCase()];
+    if (m) {
+      const candidate = toIsoDate(curYear, m, Number(dMon[1]));
+      if (candidate && candidate > now.toISOString().slice(0, 10)) {
+        return toIsoDate(curYear - 1, m, Number(dMon[1]));
+      }
+      return candidate;
+    }
+  }
+
   return '';
 }
 
@@ -238,9 +264,23 @@ export function extractClosingDate(text = '', explicitDate = '') {
 const CLOSED_TEXT_PATTERN = /\b(applications?\s+(are\s+)?(now\s+)?closed|no\s+longer\s+accepting\s+applications|position\s+(has\s+been\s+)?filled|role\s+is\s+closed|this\s+job\s+has\s+expired|vacancy\s+closed)\b|🔒/i;
 
 /**
- * Determine whether a job's application date has expired or been marked closed.
+ * Compute job age in days from postedAt, returning null if unparseable.
  */
-export function evaluateJobExpiration({ title = '', description = '', closingDate = '' }, referenceDate = new Date()) {
+export function getJobAgeDays(postedAt = '', referenceDate = new Date()) {
+  const s = String(postedAt || '').trim();
+  if (!s) return null;
+  const iso = parseDateToIso(s);
+  const dt = iso ? new Date(`${iso}T00:00:00Z`) : new Date(s);
+  if (Number.isNaN(dt.getTime())) return null;
+  const refUtc = Date.UTC(referenceDate.getUTCFullYear(), referenceDate.getUTCMonth(), referenceDate.getUTCDate());
+  const postUtc = Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth(), dt.getUTCDate());
+  return Math.max(0, Math.floor((refUtc - postUtc) / 86400000));
+}
+
+/**
+ * Determine whether a job's application date has expired, been marked closed, or is older than 90 days.
+ */
+export function evaluateJobExpiration({ title = '', description = '', closingDate = '', postedAt = '' }, referenceDate = new Date()) {
   const todayIso = referenceDate.toISOString().slice(0, 10);
   const resolvedClosingDate = extractClosingDate(`${title}\n${description}`, closingDate);
 
@@ -257,6 +297,15 @@ export function evaluateJobExpiration({ title = '', description = '', closingDat
       closing_date: resolvedClosingDate,
       is_expired: true,
       reason: `Application deadline (${resolvedClosingDate}) has passed.`
+    };
+  }
+
+  const ageDays = getJobAgeDays(postedAt, referenceDate);
+  if (ageDays !== null && ageDays > 90) {
+    return {
+      closing_date: resolvedClosingDate,
+      is_expired: true,
+      reason: `Posting is ${ageDays} days old (older than 90 days).`
     };
   }
 

@@ -6,7 +6,8 @@ import {
   inferWorkMode,
   inferCountry,
   detectVisaSignal,
-  evaluateJobExpiration
+  evaluateJobExpiration,
+  parseDateToIso
 } from './matcher.js';
 
 const FETCH_TIMEOUT_MS = 10000;
@@ -73,7 +74,8 @@ function buildNormalizedJob({
   const expiration = evaluateJobExpiration({
     title,
     description: cleanDesc,
-    closingDate: explicitClosingDate
+    closingDate: explicitClosingDate,
+    postedAt
   });
 
   return {
@@ -221,6 +223,7 @@ async function fetchGithubUkTracker() {
     if (!hrefMatch || /🔒|closed/i.test(`${roleTitle} ${linkCell}`)) continue;
 
     const datePosted = (cells[4] || '').trim();
+    const normalizedPosted = parseDateToIso(datePosted) || '';
     parsed.push(
       buildNormalizedJob({
         externalId: `${company}-${roleTitle}-${location}`,
@@ -231,7 +234,7 @@ async function fetchGithubUkTracker() {
         description: `Early-career UK role sourced from Open-Tech-Internships-2027 UK tracker. Posted: ${datePosted}. Verify visa sponsorship and cohort eligibility on the company portal.`,
         applyUrl: hrefMatch[1],
         tags: ['UK Early Careers', '2027'],
-        postedAt: datePosted,
+        postedAt: normalizedPosted,
         explicitLevel: /placement|year in industry/i.test(roleTitle) ? 'Industrial Placement' : 'Internship'
       })
     );
