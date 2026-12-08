@@ -1,0 +1,227 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createAppServer } from '../server.js';
+import { parseDateToIso, extractClosingDate, evaluateJobExpiration } from '../src/matcher.js';
+
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'roleradar-test-'));
+const dbPath = path.join(tmpDir, 'test.db');
+
+let app;
+let baseUrl;
+
+test.before(async () => {
+  app = createAppServer({ dbPath, port: 0 });
+  await app.start();
+  const addr = app.address();
+  baseUrl = `http://127.0.0.1:${addr.port}`;
+});
+
+test.after(() => {
+  app.close();
+  app.db.close();
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+test('health endpoint returns seeded jobs and boards', async () => {
+  const res = await fetch(`${baseUrl}/api/health`);
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.equal(data.ok, true);
+  assert.ok(data.counts.jobs >= 6);
+  assert.ok(data.counts.boards >= 10);
+});
+
+test('jobs filtering supports role, level, visa type, location, and exclude filters', async () => {
+  // Filter by level=Graduate and visaType=Skilled Worker / Work Visa
+  const res1 = await fetch(`${baseUrl}/api/jobs?level=Graduate&visaType=${encodeURIComponent('Skilled Worker / Work Visa')}`);
+  const data1 = await res1.json();
+  assert.ok(data1.total >= 1);
+  assert.ok(data1.jobs.every((j) => j.level === 'Graduate' && j.visa_signal === 'Likely Sponsors'));
+
+  // Filter by location=London and exclude=Quant
+  const res2 = await fetch(`${baseUrl}/api/jobs?location=London&exclude=Quantitative`);
+  const data2 = await res2.json();
+  assert.ok(data2.jobs.every((j) => !j.title.toLowerCase().includes('quantitative')));
+
+  // Three top-level categories & internship sub-sections
+  const gradRes = await fetch(`${baseUrl}/api/jobs?section=graduate`);
+  const gradData = await gradRes.json();
+  assert.ok(gradData.total >= 1);
+  assert.ok(gradData.categoryCounts.graduate >= 1);
+  assert.ok(gradData.categoryCounts.sponsored >= 1);
+  assert.ok(gradData.categoryCounts.internships >= 2);
+
+  const internRes = await fetch(`${baseUrl}/api/jobs?section=internships`);
+  const internData = await internRes.json();
+  assert.ok(internData.jobs.some((j) => j.internship_type === 'Summer Internship'));
+  assert.ok(internData.jobs.some((j) => j.internship_type === 'Internship'));
+});
+
+test('custom job import, application preparation, tracker CRUD, and CSV export work end-to-end', async () => {
+  const importRes = await fetch(`${baseUrl}/api/jobs/custom`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      title: 'Graduate Product Operations Analyst',
+      company: 'Acme FinTech',
+      location: 'Manchester, UK (Hybrid)',
+      apply_url: 'https://example.com/apply/123',
+      description: 'Join our Manchester team. Skilled Worker visa sponsorship available for strong graduates.',
+      tags: 'Product Management, SQL, Python'
+    })
+  });
+  assert.equal(importRes.status, 201);
+  const customJob = await importRes.json();
+  assert.equal(customJob.visa_signal, 'Likely Sponsors');
+  assert.equal(customJob.work_mode, 'Hybrid');
+
+  // Prepare tailored application package
+  const prepRes = await fetch(`${baseUrl}/api/applications/prepare`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ job_id: customJob.id, use_ai: false })
+  });
+  assert.equal(prepRes.status, 200);
+  const prep = await prepRes.json();
+  assert.ok(prep.application.tailored_cv_html.includes('Acme FinTech') || prep.application.cover_letter.includes('Acme FinTech'));
+  assert.ok(prep.application.screening_answers.length >= 3);
+
+  // Update application status to Applied
+  const saveRes = await fetch(`${baseUrl}/api/applications`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      job_id: customJob.id,
+      status: 'Applied',
+      deadline: '2026-12-20',
+      notes: 'Submitted online'
+    })
+  });
+  assert.equal(saveRes.status, 200);
+  const saved = await saveRes.json();
+  assert.equal(saved.status, 'Applied');
+
+  // Stage update without notes/deadline preserves existing notes & deadline
+  const stageRes = await fetch(`${baseUrl}/api/applications`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ job_id: customJob.id, status: 'Interview' })
+  });
+  assert.equal(stageRes.status, 200);
+  const stageUpdated = await stageRes.json();
+  assert.equal(stageUpdated.status, 'Interview');
+  assert.equal(stageUpdated.notes, 'Submitted online');
+  assert.equal(stageUpdated.deadline, '2026-12-20');
+
+  // Export CSV
+  const csvRes = await fetch(`${baseUrl}/api/applications/export.csv`);
+  assert.equal(csvRes.status, 200);
+  const csv = await csvRes.text();
+  assert.ok(csv.includes('Acme FinTech'));
+  assert.ok(csv.includes('Interview'));
+});
+
+test('profile update, settings masking, and ATS board CRUD work', async () => {
+  const profRes = await fetch(`${baseUrl}/api/profile`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      full_name: 'Alex Patel',
+      skills: ['Python', 'C++', 'SQL', 'Machine Learning']
+    })
+  });
+  assert.equal(profRes.status, 200);
+  const prof = await profRes.json();
+  assert.equal(prof.full_name, 'Alex Patel');
+
+  const boardRes = await fetch(`${baseUrl}/api/boards`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      provider: 'greenhouse',
+      slug: 'openai',
+      company_name: 'OpenAI',
+      sponsors_uk: 'yes'
+    })
+  });
+  assert.equal(boardRes.status, 201);
+  const boards = await boardRes.json();
+  assert.ok(boards.some((b) => b.slug === 'openai'));
+
+  const setRes = await fetch(`${baseUrl}/api/settings`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ai_provider: 'gemini', ai_api_key: 'secret-demo-key' })
+  });
+  const settings = await setRes.json();
+  assert.equal(settings.ai_api_key_set, true);
+  assert.equal(settings.ai_api_key, '');
+});
+
+test('expired application dates are rejected before adding to jobs section', async () => {
+  const refDate = new Date('2026-12-09T00:00:00Z');
+  assert.equal(parseDateToIso('05/12/2026'), '2026-12-05');
+  assert.equal(parseDateToIso('15 December 2026'), '2026-12-15');
+  assert.equal(extractClosingDate('Application deadline: 01 Dec 2026 in London'), '2026-12-01');
+
+  assert.equal(
+    evaluateJobExpiration({ title: 'Grad SWE', description: 'Closing date: 2026-12-01' }, refDate).is_expired,
+    true
+  );
+  assert.equal(
+    evaluateJobExpiration({ title: 'Grad SWE', description: 'Applications are now closed.' }, refDate).is_expired,
+    true
+  );
+  assert.equal(
+    evaluateJobExpiration({ title: 'Grad SWE', description: 'Apply by 31 January 2027' }, refDate).is_expired,
+    false
+  );
+
+  // Reject custom job with expired explicit closing_date
+  const expiredExplicit = await fetch(`${baseUrl}/api/jobs/custom`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      title: 'Expired Grad Role',
+      company: 'OldCorp',
+      closing_date: '2025-11-01',
+      description: 'Expired role'
+    })
+  });
+  assert.equal(expiredExplicit.status, 400);
+
+  // Reject custom job whose description states an expired deadline
+  const expiredDesc = await fetch(`${baseUrl}/api/jobs/custom`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      title: 'Closed Intern Role',
+      company: 'ClosedCorp',
+      description: 'Application deadline: 15 November 2025.'
+    })
+  });
+  assert.equal(expiredDesc.status, 400);
+
+  // Confirm neither expired role exists in /api/jobs
+  const listRes = await fetch(`${baseUrl}/api/jobs?section=all`);
+  const listData = await listRes.json();
+  assert.equal(listData.jobs.some((j) => j.company === 'OldCorp' || j.company === 'ClosedCorp'), false);
+
+  // Future closing date succeeds and includes closing_date
+  const validRes = await fetch(`${baseUrl}/api/jobs/custom`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      title: 'Active 2027 Summer Intern',
+      company: 'FutureCorp',
+      description: 'Apply by 2027-02-20 for our London internship.'
+    })
+  });
+  assert.equal(validRes.status, 201);
+  const validJob = await validRes.json();
+  assert.equal(validJob.closing_date, '2027-02-20');
+  assert.equal(validJob.is_expired, false);
+});

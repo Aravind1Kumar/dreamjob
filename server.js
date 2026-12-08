@@ -1,0 +1,459 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { initDb, getProfile, updateProfile, getSettings, updateSettings } from './src/db.js';
+import { scoreJob, inferInternshipType, evaluateJobExpiration } from './src/matcher.js';
+import { syncLiveSources, insertCustomJob, getSeedFallbackJobs } from './src/sources.js';
+import { buildApplicationPackage } from './src/tailor.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PUBLIC_DIR = path.join(__dirname, 'public');
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm'
+};
+
+function sendJson(res, status, payload) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+  res.end(JSON.stringify(payload));
+}
+
+async function readBody(req) {
+  const chunks = [];
+  for await (const chunk of req) chunks.push(chunk);
+  const raw = Buffer.concat(chunks).toString('utf8');
+  if (!raw) return {};
+  return JSON.parse(raw);
+}
+
+function hydrateJobRow(row) {
+  return {
+    ...row,
+    tags: safeParse(row.tags_json, []),
+    internship_type: inferInternshipType(row.title, row.description, row.level)
+  };
+}
+
+function safeParse(str, fallback) {
+  try {
+    return JSON.parse(str);
+  } catch {
+    return fallback;
+  }
+}
+
+export function createAppServer({ dbPath, port = Number(process.env.PORT) || 3456 } = {}) {
+  const db = initDb(dbPath);
+
+  // Ensure active starter roles exist on fresh or early databases
+  const insertSeed = db.prepare(`
+    INSERT OR IGNORE INTO jobs (
+      id, external_id, source, title, company, location, country, work_mode,
+      role_category, level, visa_signal, visa_notes, salary, apply_url,
+      description, tags_json, posted_at, closing_date, is_custom
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+  `);
+  if (db.prepare('SELECT COUNT(*) AS c FROM jobs').get().c < 8) {
+    for (const j of getSeedFallbackJobs().filter((item) => !item.is_expired)) {
+      insertSeed.run(
+        j.id, j.external_id, j.source, j.title, j.company, j.location, j.country,
+        j.work_mode, j.role_category, j.level, j.visa_signal, j.visa_notes,
+        j.salary, j.apply_url, j.description, JSON.stringify(j.tags), j.posted_at,
+        j.closing_date || ''
+      );
+    }
+  }
+
+  const server = http.createServer(async (req, res) => {
+    const urlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+    const pathname = urlObj.pathname;
+
+    try {
+      // --- API Routes ---
+      if (pathname === '/api/health' && req.method === 'GET') {
+        const counts = {
+          jobs: db.prepare('SELECT COUNT(*) AS c FROM jobs').get().c,
+          applications: db.prepare('SELECT COUNT(*) AS c FROM applications').get().c,
+          boards: db.prepare('SELECT COUNT(*) AS c FROM ats_boards WHERE enabled = 1').get().c
+        };
+        return sendJson(res, 200, { ok: true, counts });
+      }
+
+      if (pathname === '/api/profile' && req.method === 'GET') {
+        return sendJson(res, 200, getProfile(db));
+      }
+
+      if (pathname === '/api/profile' && req.method === 'PUT') {
+        const body = await readBody(req);
+        return sendJson(res, 200, updateProfile(db, body));
+      }
+
+      if (pathname === '/api/settings' && req.method === 'GET') {
+        const s = getSettings(db);
+        // Mask secret keys when returning to UI, while indicating presence
+        return sendJson(res, 200, {
+          ...s,
+          ai_api_key_set: Boolean(s.ai_api_key),
+          ai_api_key: '',
+          adzuna_app_key_set: Boolean(s.adzuna_app_key),
+          adzuna_app_key: '',
+          reed_api_key_set: Boolean(s.reed_api_key),
+          reed_api_key: ''
+        });
+      }
+
+      if (pathname === '/api/settings' && req.method === 'PUT') {
+        const body = await readBody(req);
+        const patch = {};
+        for (const [k, v] of Object.entries(body)) {
+          // Only overwrite secret fields if user typed a new non-empty value or explicitly cleared
+          if (['ai_api_key', 'adzuna_app_key', 'reed_api_key'].includes(k)) {
+            if (typeof v === 'string' && v.trim() !== '') patch[k] = v;
+          } else if (typeof v === 'string') {
+            patch[k] = v;
+          }
+        }
+        updateSettings(db, patch);
+        const s = getSettings(db);
+        return sendJson(res, 200, {
+          ...s,
+          ai_api_key_set: Boolean(s.ai_api_key),
+          ai_api_key: '',
+          adzuna_app_key_set: Boolean(s.adzuna_app_key),
+          adzuna_app_key: '',
+          reed_api_key_set: Boolean(s.reed_api_key),
+          reed_api_key: ''
+        });
+      }
+
+      if (pathname === '/api/boards' && req.method === 'GET') {
+        const rows = db.prepare('SELECT * FROM ats_boards ORDER BY company_name ASC').all();
+        return sendJson(res, 200, rows);
+      }
+
+      if (pathname === '/api/boards' && req.method === 'POST') {
+        const body = await readBody(req);
+        if (!body.provider || !body.slug || !body.company_name) {
+          return sendJson(res, 400, { error: 'provider, slug, and company_name are required' });
+        }
+        db.prepare(`
+          INSERT OR REPLACE INTO ats_boards (provider, slug, company_name, category, sponsors_uk, enabled)
+          VALUES (?, ?, ?, ?, ?, 1)
+        `).run(
+          body.provider.toLowerCase(),
+          body.slug.trim().toLowerCase(),
+          body.company_name.trim(),
+          body.category || 'General',
+          body.sponsors_uk || 'unknown'
+        );
+        return sendJson(res, 201, db.prepare('SELECT * FROM ats_boards ORDER BY company_name ASC').all());
+      }
+
+      if (pathname.startsWith('/api/boards/') && req.method === 'DELETE') {
+        const id = Number(pathname.split('/').pop());
+        db.prepare('DELETE FROM ats_boards WHERE id = ?').run(id);
+        return sendJson(res, 200, { ok: true });
+      }
+
+      if (pathname.startsWith('/api/boards/') && req.method === 'PATCH') {
+        const id = Number(pathname.split('/').pop());
+        const body = await readBody(req);
+        db.prepare('UPDATE ats_boards SET enabled = ? WHERE id = ?').run(body.enabled ? 1 : 0, id);
+        return sendJson(res, 200, { ok: true });
+      }
+
+      if (pathname === '/api/jobs/sync' && req.method === 'POST') {
+        const body = await readBody(req);
+        const settings = getSettings(db);
+        const result = await syncLiveSources(db, settings, body);
+        return sendJson(res, 200, result);
+      }
+
+      if (pathname === '/api/jobs/custom' && req.method === 'POST') {
+        const body = await readBody(req);
+        if (!body.title || !body.company) {
+          return sendJson(res, 400, { error: 'Job title and company are required' });
+        }
+        try {
+          const job = insertCustomJob(db, body);
+          return sendJson(res, 201, job);
+        } catch (err) {
+          return sendJson(res, err.statusCode || 400, { error: err.message });
+        }
+      }
+
+      if (pathname === '/api/jobs' && req.method === 'GET') {
+        const query = (urlObj.searchParams.get('q') || '').trim();
+        const section = (urlObj.searchParams.get('section') || 'all').trim().toLowerCase();
+        const roleCategory = (urlObj.searchParams.get('category') || '').trim();
+        const level = (urlObj.searchParams.get('level') || '').trim();
+        const visaType = (urlObj.searchParams.get('visaType') || '').trim();
+        const location = (urlObj.searchParams.get('location') || '').trim();
+        const workMode = (urlObj.searchParams.get('workMode') || '').trim();
+        const exclude = (urlObj.searchParams.get('exclude') || '').trim();
+        const minScore = Number(urlObj.searchParams.get('minScore') || 0);
+
+        const profile = getProfile(db);
+        const rows = db.prepare('SELECT * FROM jobs ORDER BY fetched_at DESC').all().map(hydrateJobRow);
+        const appRows = db.prepare('SELECT job_id, status FROM applications').all();
+        const appStatusMap = new Map(appRows.map((a) => [a.job_id, a.status]));
+
+        const baseFiltered = rows
+          .filter((job) => {
+            const exp = evaluateJobExpiration({
+              title: job.title,
+              description: job.description,
+              closingDate: job.closing_date
+            });
+            if (exp.is_expired) return false;
+            if (query) {
+              const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+              const hay = `${job.title} ${job.company} ${job.description} ${job.tags.join(' ')} ${job.role_category}`.toLowerCase();
+              if (!terms.every((t) => hay.includes(t))) return false;
+            }
+            if (roleCategory && roleCategory !== 'All' && job.role_category !== roleCategory) {
+              return false;
+            }
+            if (level && level !== 'All' && job.level !== level) {
+              return false;
+            }
+            if (workMode && workMode !== 'All' && job.work_mode !== workMode) {
+              return false;
+            }
+            if (location) {
+              const locTerms = location.toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
+              const hay = `${job.location} ${job.country} ${job.work_mode}`.toLowerCase();
+              if (!locTerms.some((t) => hay.includes(t))) return false;
+            }
+            if (visaType && visaType !== 'Any') {
+              if (visaType === 'Likely Sponsors' && job.visa_signal !== 'Likely Sponsors' && job.visa_signal !== 'Visa Friendly / Student OK') {
+                return false;
+              }
+              if (visaType === 'Skilled Worker / Work Visa' && job.visa_signal !== 'Likely Sponsors') {
+                return false;
+              }
+              if (visaType === 'Student / Intern Friendly' && job.visa_signal !== 'Visa Friendly / Student OK' && job.visa_signal !== 'Likely Sponsors') {
+                return false;
+              }
+              if (visaType === 'Exclude No Sponsorship' && job.visa_signal === 'No Sponsorship') {
+                return false;
+              }
+            }
+            if (exclude) {
+              const exList = exclude.toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
+              const titleLower = job.title.toLowerCase();
+              if (exList.some((ex) => titleLower.includes(ex))) return false;
+            }
+            return true;
+          })
+          .map((job) => {
+            const match = scoreJob(job, profile, { query, location, visaType, exclude });
+            return {
+              ...job,
+              match,
+              application_status: appStatusMap.get(job.id) || null
+            };
+          })
+          .filter((job) => job.match.score >= minScore)
+          .sort((a, b) => b.match.score - a.match.score);
+
+        const isGraduate = (j) => j.level === 'Graduate' || j.level === 'Junior / Entry';
+        const isSponsored = (j) => j.visa_signal === 'Likely Sponsors' || j.visa_signal === 'Visa Friendly / Student OK';
+        const isInternship = (j) => j.level === 'Internship' || j.level === 'Industrial Placement';
+
+        const categoryCounts = {
+          all: baseFiltered.length,
+          graduate: baseFiltered.filter(isGraduate).length,
+          sponsored: baseFiltered.filter(isSponsored).length,
+          internships: baseFiltered.filter(isInternship).length,
+          summerInternships: baseFiltered.filter((j) => j.internship_type === 'Summer Internship').length,
+          otherInternships: baseFiltered.filter((j) => j.internship_type === 'Internship').length
+        };
+
+        const ukCities = ['London', 'Manchester', 'Edinburgh', 'Cambridge', 'Oxford', 'Bristol', 'Birmingham', 'Glasgow', 'Belfast', 'Leeds'];
+        const cityCounts = {};
+        for (const city of ukCities) {
+          const lc = city.toLowerCase();
+          cityCounts[city] = baseFiltered.filter((j) => `${j.location} ${j.country}`.toLowerCase().includes(lc)).length;
+        }
+        const stats = {
+          totalRoles: baseFiltered.length,
+          sponsoredRoles: categoryCounts.sponsored,
+          companies: new Set(baseFiltered.map((j) => j.company.trim().toLowerCase()).filter(Boolean)).size
+        };
+
+        const filtered = baseFiltered.filter((job) => {
+          if (section === 'graduate') return isGraduate(job);
+          if (section === 'sponsored') return isSponsored(job);
+          if (section === 'internships') return isInternship(job);
+          return true;
+        });
+
+        return sendJson(res, 200, { total: filtered.length, categoryCounts, stats, cityCounts, jobs: filtered });
+      }
+
+      if (pathname === '/api/applications/prepare' && req.method === 'POST') {
+        const body = await readBody(req);
+        const jobRow = db.prepare('SELECT * FROM jobs WHERE id = ?').get(body.job_id);
+        if (!jobRow) return sendJson(res, 404, { error: 'Job not found' });
+
+        const job = hydrateJobRow(jobRow);
+        const profile = getProfile(db);
+        const settings = getSettings(db);
+        const pkg = await buildApplicationPackage(profile, job, settings, body.use_ai !== false);
+
+        db.prepare(`
+          INSERT INTO applications (job_id, status, tailored_cv_html, cover_letter, screening_answers_json, updated_at)
+          VALUES (?, 'Ready to Apply', ?, ?, ?, datetime('now'))
+          ON CONFLICT(job_id) DO UPDATE SET
+            tailored_cv_html = excluded.tailored_cv_html,
+            cover_letter = excluded.cover_letter,
+            screening_answers_json = excluded.screening_answers_json,
+            status = CASE WHEN applications.status = 'Saved' THEN 'Ready to Apply' ELSE applications.status END,
+            updated_at = datetime('now')
+        `).run(job.id, pkg.cvHtml, pkg.coverLetter, JSON.stringify(pkg.screeningAnswers));
+
+        const appRow = db.prepare('SELECT * FROM applications WHERE job_id = ?').get(job.id);
+        return sendJson(res, 200, {
+          application: {
+            ...appRow,
+            screening_answers: safeParse(appRow.screening_answers_json, [])
+          },
+          job,
+          match: pkg.match,
+          aiStatus: pkg.aiStatus
+        });
+      }
+
+      if (pathname === '/api/applications' && req.method === 'GET') {
+        const rows = db.prepare(`
+          SELECT a.*, j.title, j.company, j.location, j.level, j.role_category, j.visa_signal, j.apply_url, j.source
+          FROM applications a
+          JOIN jobs j ON j.id = a.job_id
+          ORDER BY a.updated_at DESC
+        `).all();
+        return sendJson(
+          res,
+          200,
+          rows.map((r) => ({
+            ...r,
+            screening_answers: safeParse(r.screening_answers_json, [])
+          }))
+        );
+      }
+
+      if (pathname === '/api/applications' && req.method === 'POST') {
+        const body = await readBody(req);
+        if (!body.job_id) return sendJson(res, 400, { error: 'job_id is required' });
+        const existingApp = db.prepare('SELECT * FROM applications WHERE job_id = ?').get(body.job_id);
+        const status = body.status || existingApp?.status || 'Saved';
+        const appliedAt = status === 'Applied'
+          ? (body.applied_at || existingApp?.applied_at || new Date().toISOString().slice(0, 10))
+          : (body.applied_at ?? existingApp?.applied_at ?? '');
+        const notes = body.notes !== undefined ? body.notes : (existingApp?.notes || '');
+        const deadline = body.deadline !== undefined ? body.deadline : (existingApp?.deadline || '');
+
+        db.prepare(`
+          INSERT INTO applications (
+            job_id, status, tailored_cv_html, cover_letter, screening_answers_json,
+            notes, deadline, applied_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+          ON CONFLICT(job_id) DO UPDATE SET
+            status = excluded.status,
+            tailored_cv_html = COALESCE(NULLIF(excluded.tailored_cv_html, ''), applications.tailored_cv_html),
+            cover_letter = COALESCE(NULLIF(excluded.cover_letter, ''), applications.cover_letter),
+            screening_answers_json = COALESCE(NULLIF(excluded.screening_answers_json, '[]'), applications.screening_answers_json),
+            notes = excluded.notes,
+            deadline = excluded.deadline,
+            applied_at = CASE WHEN excluded.applied_at != '' THEN excluded.applied_at ELSE applications.applied_at END,
+            updated_at = datetime('now')
+        `).run(
+          body.job_id,
+          status,
+          body.tailored_cv_html || '',
+          body.cover_letter || '',
+          JSON.stringify(body.screening_answers || []),
+          notes,
+          deadline,
+          appliedAt
+        );
+        const saved = db.prepare('SELECT * FROM applications WHERE job_id = ?').get(body.job_id);
+        return sendJson(res, 200, {
+          ...saved,
+          screening_answers: safeParse(saved.screening_answers_json, [])
+        });
+      }
+
+      if (pathname === '/api/applications/export.csv' && req.method === 'GET') {
+        const rows = db.prepare(`
+          SELECT a.status, j.company, j.title, j.location, j.level, j.role_category,
+                 j.visa_signal, a.deadline, a.applied_at, j.apply_url, a.notes
+          FROM applications a
+          JOIN jobs j ON j.id = a.job_id
+          ORDER BY a.updated_at DESC
+        `).all();
+        const headers = ['Status', 'Company', 'Title', 'Location', 'Level', 'Category', 'Visa Signal', 'Deadline', 'Applied At', 'Apply URL', 'Notes'];
+        const csvLines = [
+          headers.join(','),
+          ...rows.map((r) =>
+            [r.status, r.company, r.title, r.location, r.level, r.role_category, r.visa_signal, r.deadline, r.applied_at, r.apply_url, r.notes]
+              .map((v) => `"${String(v || '').replace(/"/g, '""')}"`)
+              .join(',')
+          )
+        ];
+        res.writeHead(200, {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': 'attachment; filename="roleradar-applications.csv"'
+        });
+        return res.end(csvLines.join('\n'));
+      }
+
+      if (pathname.startsWith('/api/applications/') && req.method === 'DELETE') {
+        const jobId = pathname.split('/').pop();
+        db.prepare('DELETE FROM applications WHERE job_id = ?').run(jobId);
+        return sendJson(res, 200, { ok: true });
+      }
+
+      // --- Static Frontend ---
+      const safePath = pathname === '/' ? '/index.html' : pathname;
+      const fullPath = path.resolve(PUBLIC_DIR, `.${safePath}`);
+      if (!fullPath.startsWith(PUBLIC_DIR) || !fs.existsSync(fullPath) || fs.statSync(fullPath).isDirectory()) {
+        res.writeHead(404, { 'Content-Type': 'text/plain' });
+        return res.end('Not found');
+      }
+      const ext = path.extname(fullPath);
+      res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
+      fs.createReadStream(fullPath).pipe(res);
+    } catch (err) {
+      console.error(err);
+      sendJson(res, 500, { error: err.message || 'Internal Server Error' });
+    }
+  });
+
+  server.db = db;
+  server.start = () =>
+    new Promise((resolve) => {
+      server.listen(port, '127.0.0.1', () => resolve(server));
+    });
+
+  return server;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const port = Number(process.env.PORT) || 3456;
+  const app = createAppServer({ port });
+  app.start().then(() => {
+    console.log(`RoleRadar running at http://127.0.0.1:${port}`);
+  });
+}

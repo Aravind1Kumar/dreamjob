@@ -1,0 +1,14 @@
+{
+  "name": "role-radar",
+  "version": "1.0.0",
+  "description": "Universal job discovery, visa-aware filtering, CV tailoring, and application tracking studio",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node tests/smoke.test.js"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}

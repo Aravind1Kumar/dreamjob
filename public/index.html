@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RoleRadar — Graduate Roles, Sponsored Jobs &amp; Internships</title>
+  <link rel="icon" type="image/jpeg" href="/assets/brand-icon.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="bg-glow bg-glow-1" aria-hidden="true"></div>
+  <div class="bg-glow bg-glow-2" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <img src="/assets/brand-icon.jpg" alt="RoleRadar" class="brand-emblem" />
+      <div>
+        <h1>RoleRadar</h1>
+        <span class="subtitle">UK &amp; Global Early Careers</span>
+      </div>
+    </div>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="discover">Browse Jobs</button>
+      <button class="tab" data-tab="studio">Apply Studio</button>
+      <button class="tab" data-tab="tracker">My Applications</button>
+      <button class="tab" data-tab="profile">My CV &amp; Profile</button>
+    </nav>
+
+    <!-- 6. VISA JOURNEY PROGRESS INDICATOR -->
+    <div class="visa-journey" id="visaJourney" aria-label="Visa Journey Progress">
+      <button type="button" class="vj-step active" data-stage="student" title="Student Visa: Summer & placement internships permitted during vacations/term placements">
+        <span class="vj-dot"></span>
+        <span>Student</span>
+      </button>
+      <span class="vj-arrow" aria-hidden="true">→</span>
+      <button type="button" class="vj-step" data-stage="graduate" title="Graduate Route: 2-year post-study work flexibility after UK graduation">
+        <span class="vj-dot"></span>
+        <span>Graduate Route</span>
+      </button>
+      <span class="vj-arrow" aria-hidden="true">→</span>
+      <button type="button" class="vj-step" data-stage="skilled" title="Skilled Worker Visa: Long-term employer sponsorship">
+        <span class="vj-dot"></span>
+        <span>Skilled Worker</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- TAB 1: BROWSE JOBS -->
+  <section id="tab-discover" class="tab-panel active">
+    <!-- 1. FULL-WIDTH HERO WITH VIDEO, SEARCH BAR & COUNT-UP STATS -->
+    <div class="hero-full">
+      <video class="hero-video" autoplay loop muted playsinline poster="/assets/hero-bg.jpg" id="heroVideo">
+        <source src="/assets/hero.mp4" type="video/mp4" />
+        <source src="/assets/hero-loop.mp4" type="video/mp4" />
+      </video>
+      <img src="/assets/hero-bg.jpg" alt="" class="hero-poster-fallback" id="heroPosterImg" />
+      <div class="hero-overlay"></div>
+
+      <div class="hero-container">
+        <div class="hero-badge">
+          <span class="pulse-dot"></span>
+          <span>Live 2027 Career &amp; Sponsorship Radar</span>
+        </div>
+        <h2 class="hero-headline">Find Your Next UK Role.<br />Track Every Visa Path.</h2>
+        <p class="hero-sub">
+          Explore Graduate Roles, Visa-Sponsored Openings, and Summer or Industrial Internships — tailored to your CV and sponsorship goals.
+        </p>
+
+        <!-- PROMINENT SEARCH BAR INSIDE HERO -->
+        <div class="hero-search-bar">
+          <div class="hs-field">
+            <label for="fQuery">Role or Skill</label>
+            <input id="fQuery" type="text" placeholder="Software, Quant, Product, Data..." />
+          </div>
+          <div class="hs-field">
+            <label for="fLocation">Location</label>
+            <input id="fLocation" type="text" placeholder="London, Manchester, Remote..." />
+          </div>
+          <div class="hs-field">
+            <label for="fVisa">Visa Type</label>
+            <select id="fVisa">
+              <option value="Any">Any Visa</option>
+              <option value="Likely Sponsors">Visa Sponsored</option>
+              <option value="Skilled Worker / Work Visa">Skilled Worker / Work Visa</option>
+              <option value="Student / Intern Friendly">Student / Intern Friendly</option>
+              <option value="Exclude No Sponsorship">Hide No-Sponsorship</option>
+            </select>
+          </div>
+          <div class="hs-actions">
+            <button class="btn primary" id="btnApplyFilters">Search</button>
+            <button class="btn glass-btn" id="btnToggleMoreFilters" type="button" title="More filters">Filters</button>
+          </div>
+        </div>
+
+        <!-- ANIMATED COUNT-UP STATS + QUICK SYNC -->
+        <div class="hero-bottom-bar">
+          <div class="hero-stats">
+            <div class="h-stat">
+              <span class="h-stat-num" id="statCountTotal" data-target="0">0</span>
+              <span class="h-stat-lbl">Open Roles</span>
+            </div>
+            <div class="h-stat">
+              <span class="h-stat-num text-emerald" id="statCountSponsored" data-target="0">0</span>
+              <span class="h-stat-lbl">Sponsored Roles</span>
+            </div>
+            <div class="h-stat">
+              <span class="h-stat-num text-indigo" id="statCountCompanies" data-target="0">0</span>
+              <span class="h-stat-lbl">Companies</span>
+            </div>
+          </div>
+
+          <div class="actions-row">
+            <button class="btn glass-btn small" id="btnOpenImportModal">+ Add Job Link</button>
+            <button class="btn primary small" id="btnSyncJobs">Sync Live Jobs</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <main class="container">
+      <!-- OPTIONAL ADVANCED FILTERS (COLLAPSIBLE) -->
+      <div id="moreFiltersPanel" class="card more-filters hidden">
+        <div class="filter-grid-3">
+          <div class="field">
+            <label for="fCategory">Discipline</label>
+            <select id="fCategory">
+              <option value="All">All Disciplines</option>
+              <option value="Software Engineering">Software Engineering</option>
+              <option value="Quant / FinTech">Quant / FinTech</option>
+              <option value="Data / AI / ML">Data / AI / ML</option>
+              <option value="Product Management">Product Management</option>
+              <option value="Tech Consulting">Tech Consulting</option>
+              <option value="Cloud / Security">Cloud / Security</option>
+              <option value="Design / UX">Design / UX</option>
+              <option value="Finance / Business">Finance / Business</option>
+              <option value="Operations / Growth">Operations / Growth</option>
+              <option value="General">General</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="fWorkMode">Work Mode</label>
+            <select id="fWorkMode">
+              <option value="All">Any Mode</option>
+              <option value="Remote">Remote</option>
+              <option value="Hybrid">Hybrid</option>
+              <option value="On-site">On-site</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="fExclude">Exclude Title Keywords</label>
+            <input id="fExclude" type="text" placeholder="e.g. Senior, Clearance" />
+          </div>
+        </div>
+
+        <div class="sync-sources-bar">
+          <span class="muted small">Live Sources:</span>
+          <label><input type="checkbox" class="sync-src" value="boards" checked /> Company ATS</label>
+          <label><input type="checkbox" class="sync-src" value="arbeitnow" checked /> Arbeitnow</label>
+          <label><input type="checkbox" class="sync-src" value="remotive" checked /> Remotive</label>
+          <label><input type="checkbox" class="sync-src" value="github_uk" checked /> GitHub UK 2027</label>
+          <label><input type="checkbox" class="sync-src" value="adzuna" /> Adzuna</label>
+          <label><input type="checkbox" class="sync-src" value="reed" /> Reed.co.uk</label>
+        </div>
+        <select id="fLevel" class="hidden"><option value="All">All Levels</option></select>
+      </div>
+
+      <div id="syncStatusBanner" class="banner hidden"></div>
+
+      <!-- 2. INTERACTIVE CATEGORY CARDS WITH ICONS, COUNT BADGES & HOVER VIDEO -->
+      <div class="category-cards" id="categoryCards">
+        <button class="cat-card active" type="button" data-section="graduate">
+          <video class="cat-hover-video" muted loop playsinline preload="none">
+            <source src="/assets/cat-graduate.mp4" type="video/mp4" />
+          </video>
+          <div class="cat-card-inner">
+            <div class="cat-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/>
+              </svg>
+            </div>
+            <div class="cat-meta">
+              <div class="cat-top">
+                <span class="cat-title">Graduate Roles</span>
+                <span class="cat-count" id="countGraduate">0</span>
+              </div>
+              <p class="cat-sub">2027 graduate schemes &amp; entry-level programmes</p>
+            </div>
+          </div>
+        </button>
+
+        <button class="cat-card" type="button" data-section="sponsored">
+          <video class="cat-hover-video" muted loop playsinline preload="none">
+            <source src="/assets/cat-sponsored.mp4" type="video/mp4" />
+          </video>
+          <div class="cat-card-inner">
+            <div class="cat-icon icon-emerald">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+              </svg>
+            </div>
+            <div class="cat-meta">
+              <div class="cat-top">
+                <span class="cat-title">Sponsored Jobs</span>
+                <span class="cat-count" id="countSponsored">0</span>
+              </div>
+              <p class="cat-sub">Visa-sponsoring employers across all levels</p>
+            </div>
+          </div>
+        </button>
+
+        <button class="cat-card" type="button" data-section="internships">
+          <video class="cat-hover-video" muted loop playsinline preload="none">
+            <source src="/assets/cat-internships.mp4" type="video/mp4" />
+          </video>
+          <div class="cat-card-inner">
+            <div class="cat-icon icon-amber">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
+              </svg>
+            </div>
+            <div class="cat-meta">
+              <div class="cat-top">
+                <span class="cat-title">Internships</span>
+                <span class="cat-count" id="countInternships">0</span>
+              </div>
+              <p class="cat-sub">Summer Internships &amp; Placements / Off-Cycle</p>
+            </div>
+          </div>
+        </button>
+      </div>
+
+      <!-- 4. TOOLBAR: RESULTS COUNT + LIST / MAP TOGGLE -->
+      <div class="results-meta">
+        <div class="actions-row">
+          <span id="resultsCount">Loading roles...</span>
+          <button class="btn ghost small" id="btnShowAllSections" type="button">Show All</button>
+          <button class="btn ghost small" id="btnResetFilters" type="button">Reset</button>
+        </div>
+
+        <div class="actions-row">
+          <div id="batchBar" class="actions-row hidden">
+            <span class="pill pill-accent" id="batchCountLabel">0 selected</span>
+            <button class="btn success small" id="btnBatchApply">Apply Selected</button>
+            <button class="btn ghost small" id="btnClearBatch">Clear</button>
+          </div>
+          <div class="view-toggle" role="group" aria-label="View mode">
+            <button type="button" class="vt-btn active" data-view="list">List</button>
+            <button type="button" class="vt-btn" data-view="map">Map</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- LIST VIEW -->
+      <div id="listViewContainer">
+        <div id="jobsList" class="jobs-grid"></div>
+
+        <!-- INTERNSHIPS TWO-SECTION VIEW -->
+        <div id="internshipsContainer" class="hidden">
+          <div class="internship-block">
+            <div class="section-heading">
+              <div>
+                <h3>Summer Internships</h3>
+                <p class="muted small">8–12 week summer programmes (2027 intake)</p>
+              </div>
+              <span class="pill" id="countSummerInternships">0 roles</span>
+            </div>
+            <div id="summerInternshipsList" class="jobs-grid"></div>
+          </div>
+
+          <div class="internship-block">
+            <div class="section-heading">
+              <div>
+                <h3>Internships</h3>
+                <p class="muted small">Industrial placements (Year in Industry), off-cycle &amp; general internships</p>
+              </div>
+              <span class="pill" id="countOtherInternships">0 roles</span>
+            </div>
+            <div id="otherInternshipsList" class="jobs-grid"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. MAP VIEW (STYLISED UK MAP + FILTERED RESULTS) -->
+      <div id="mapViewContainer" class="map-layout hidden">
+        <div class="card uk-map-card">
+          <div class="card-title-row">
+            <div>
+              <h3>UK Opportunity Map</h3>
+              <p class="muted small">Click any glowing city pin to filter roles.</p>
+            </div>
+            <button class="btn ghost small" id="btnClearMapCity" type="button">All Cities</button>
+          </div>
+          <div class="uk-map-stage">
+            <svg viewBox="0 0 420 560" class="uk-svg" aria-label="Stylised UK Map">
+              <defs>
+                <radialGradient id="pinGlow" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stop-color="#818cf8" stop-opacity="0.85"/>
+                  <stop offset="100%" stop-color="#6366f1" stop-opacity="0"/>
+                </radialGradient>
+              </defs>
+              <!-- Stylised Great Britain silhouette -->
+              <path class="uk-land" d="M210,30 L248,46 L262,82 L242,118 L256,148 L244,180 L264,205 L278,244 L298,284 L322,326 L336,368 L322,402 L346,422 L338,452 L292,462 L248,472 L192,488 L142,516 L112,504 L138,470 L174,452 L168,424 L142,402 L156,374 L144,344 L162,316 L154,284 L172,250 L162,212 L144,186 L158,142 L148,104 L174,64 Z" />
+              <!-- Stylised Northern Ireland -->
+              <path class="uk-land" d="M84,226 L124,218 L138,248 L122,276 L86,272 L72,248 Z" />
+            </svg>
+            <div id="ukMapPins" class="uk-pins-layer"></div>
+          </div>
+        </div>
+
+        <div class="map-results-pane">
+          <div class="card-title-row">
+            <h3 id="mapCityHeading">All UK &amp; Remote Roles</h3>
+            <span class="pill" id="mapCityCount">0 roles</span>
+          </div>
+          <div id="mapJobsList" class="jobs-grid map-jobs-grid"></div>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <!-- TAB 2: APPLY STUDIO -->
+  <section id="tab-studio" class="tab-panel">
+    <main class="container">
+      <div id="studioEmpty" class="card studio-empty-hero">
+        <img src="/assets/studio-art.jpg" alt="Application Studio" class="studio-hero-img" />
+        <div class="studio-empty-copy">
+          <h3>Tailor Your CV &amp; Apply in Minutes</h3>
+          <p class="muted">
+            Select any role from <strong>Browse Jobs</strong> and click <strong>Tailor CV</strong> or <strong>Apply Now</strong> to generate a role-matched 1-page CV, cover letter, and visa answers.
+          </p>
+          <button class="btn primary" id="btnGoDiscover" style="margin-top:12px;">Browse Jobs</button>
+        </div>
+      </div>
+
+      <div id="studioWorkspace" class="hidden">
+        <div class="card studio-header">
+          <div>
+            <div class="badges" id="studioBadges"></div>
+            <h2 id="studioJobTitle">Role Title</h2>
+            <p class="muted" id="studioJobMeta">Company · Location</p>
+            <p class="small muted" id="studioAiStatus"></p>
+          </div>
+          <div class="actions-row">
+            <button class="btn secondary" id="btnRegeneratePackage">Regenerate</button>
+            <button class="btn secondary" id="btnPrintCv">Save PDF CV</button>
+            <a class="btn secondary" id="studioApplyLink" href="#" target="_blank" rel="noopener">Open Portal ↗</a>
+            <button class="btn success" id="btnStudioApplyNow">Apply &amp; Track ↗</button>
+          </div>
+        </div>
+
+        <div class="studio-grid">
+          <div class="studio-col">
+            <div class="card">
+              <div class="card-title-row">
+                <h3>Application Status</h3>
+                <button class="btn primary small" id="btnSaveApplication">Save</button>
+              </div>
+              <div class="two-col">
+                <div class="field">
+                  <label for="appStatus">Stage</label>
+                  <select id="appStatus">
+                    <option value="Saved">Saved</option>
+                    <option value="Ready to Apply">Ready to Apply</option>
+                    <option value="Applied">Applied</option>
+                    <option value="Assessment / OA">Assessment / OA</option>
+                    <option value="Interview">Interview</option>
+                    <option value="Offer">Offer</option>
+                    <option value="Rejected">Rejected</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="appDeadline">Deadline</label>
+                  <input id="appDeadline" type="date" />
+                </div>
+              </div>
+              <div class="field">
+                <label for="appNotes">Notes</label>
+                <textarea id="appNotes" rows="2" placeholder="Optional notes..."></textarea>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-title-row">
+                <h3>Visa &amp; Screening Answers</h3>
+              </div>
+              <div id="screeningAnswersList" class="answers-list"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-title-row">
+                <h3>Cover Letter</h3>
+                <button class="btn ghost small" id="btnCopyCoverLetter">Copy</button>
+              </div>
+              <textarea id="appCoverLetter" rows="10"></textarea>
+            </div>
+          </div>
+
+          <div class="studio-col">
+            <div class="card cv-preview-card">
+              <div class="card-title-row">
+                <h3>Tailored CV Preview</h3>
+                <button class="btn ghost small" id="btnDownloadCvHtml">Download HTML</button>
+              </div>
+              <iframe id="cvPreviewFrame" title="Tailored CV Preview"></iframe>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <!-- TAB 3: MY APPLICATIONS -->
+  <section id="tab-tracker" class="tab-panel">
+    <main class="container">
+      <div class="kpi-row" id="trackerKpis"></div>
+
+      <div class="card">
+        <div class="filter-header">
+          <div>
+            <h2>My Applications</h2>
+            <p class="muted">Track submitted applications, deadlines, and interview stages.</p>
+          </div>
+          <div class="actions-row">
+            <select id="trackerStatusFilter">
+              <option value="All">All Stages</option>
+              <option value="Saved">Saved</option>
+              <option value="Ready to Apply">Ready to Apply</option>
+              <option value="Applied">Applied</option>
+              <option value="Assessment / OA">Assessment / OA</option>
+              <option value="Interview">Interview</option>
+              <option value="Offer">Offer</option>
+              <option value="Rejected">Rejected</option>
+            </select>
+            <a class="btn secondary" href="/api/applications/export.csv">Export CSV</a>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Company &amp; Role</th>
+                <th>Location &amp; Type</th>
+                <th>Visa</th>
+                <th>Stage</th>
+                <th>Deadline</th>
+                <th>Notes</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="trackerTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <!-- TAB 4: MY CV & PROFILE -->
+  <section id="tab-profile" class="tab-panel">
+    <main class="container">
+      <div class="card">
+        <div class="card-title-row">
+          <div>
+            <h2>My CV &amp; Visa Profile</h2>
+            <p class="muted small">Used to calculate match rings, tailor your CV, and pre-fill visa questions.</p>
+          </div>
+          <button class="btn primary" id="btnSaveProfile">Save Profile</button>
+        </div>
+
+        <div class="two-col" style="margin-top:12px;">
+          <div class="field"><label>Full Name</label><input id="pFullName" type="text" /></div>
+          <div class="field"><label>Email</label><input id="pEmail" type="email" /></div>
+          <div class="field"><label>Phone</label><input id="pPhone" type="text" /></div>
+          <div class="field"><label>Location</label><input id="pLocation" type="text" /></div>
+          <div class="field"><label>LinkedIn</label><input id="pLinkedin" type="text" /></div>
+          <div class="field"><label>GitHub / Portfolio</label><input id="pGithub" type="text" /></div>
+        </div>
+
+        <div class="field"><label>Headline</label><input id="pHeadline" type="text" /></div>
+        <div class="field"><label>Summary</label><textarea id="pSummary" rows="2"></textarea></div>
+        <div class="field"><label>Skills (comma-separated)</label><input id="pSkills" type="text" /></div>
+
+        <div class="two-col">
+          <div class="field">
+            <label>Visa Status</label>
+            <select id="pVisaStatus">
+              <option value="Need Skilled Worker Visa Sponsorship">Need Skilled Worker Visa Sponsorship</option>
+              <option value="Student Visa (Summer Intern Eligible, Need Grad Sponsorship)">Student Visa (Intern OK, Need Grad Sponsorship)</option>
+              <option value="UK Graduate Route Visa">UK Graduate Route Visa</option>
+              <option value="Have UK Right to Work (No Sponsorship Needed)">Have UK Right to Work (No Sponsorship Needed)</option>
+              <option value="US OPT / Require H-1B Sponsorship">US OPT / Require H-1B Sponsorship</option>
+              <option value="EU / Global Relocation + Visa Needed">EU / Global Relocation + Visa Needed</option>
+            </select>
+          </div>
+          <div class="field"><label>Expected Graduation</label><input id="pExpectedGrad" type="text" placeholder="e.g. June 2027" /></div>
+        </div>
+        <div class="two-col">
+          <div class="field"><label>Default Answer: "Require sponsorship?"</label><input id="pAuthSponsor" type="text" /></div>
+          <div class="field"><label>Default Answer: "Right to work / notice"</label><input id="pAuthRight" type="text" /></div>
+        </div>
+
+        <details class="advanced-box">
+          <summary>Edit Education, Experience &amp; Projects (JSON)</summary>
+          <div class="field" style="margin-top:12px;"><label>Education JSON</label><textarea id="pEducationJson" rows="4" class="mono"></textarea></div>
+          <div class="field"><label>Experience JSON</label><textarea id="pExperienceJson" rows="5" class="mono"></textarea></div>
+          <div class="field"><label>Projects JSON</label><textarea id="pProjectsJson" rows="4" class="mono"></textarea></div>
+        </details>
+        <div id="profileSaveMsg" class="banner hidden"></div>
+      </div>
+
+      <details class="card advanced-box">
+        <summary>Advanced: Company Job Boards &amp; Optional API Keys</summary>
+        <div class="two-col-layout" style="margin-top:16px;">
+          <div>
+            <h3>Company ATS Boards</h3>
+            <div class="board-add-row">
+              <select id="bProvider">
+                <option value="greenhouse">Greenhouse</option>
+                <option value="lever">Lever</option>
+              </select>
+              <input id="bCompany" type="text" placeholder="Company" />
+              <input id="bSlug" type="text" placeholder="slug" />
+              <select id="bSponsor">
+                <option value="yes">Sponsors UK</option>
+                <option value="unknown">Unknown</option>
+                <option value="no">No Sponsor</option>
+              </select>
+              <button class="btn primary small" id="btnAddBoard">Add</button>
+            </div>
+            <div id="boardsList" class="boards-list"></div>
+          </div>
+
+          <div>
+            <h3>Optional AI &amp; Job Search Keys</h3>
+            <div class="field">
+              <label>AI Provider</label>
+              <select id="sAiProvider">
+                <option value="none">None (Built-in Templates)</option>
+                <option value="gemini">Google Gemini API</option>
+                <option value="openai_compatible">OpenAI / NVIDIA NIM / OpenRouter</option>
+              </select>
+            </div>
+            <div class="field"><label>AI API Key <span id="sAiKeyBadge" class="muted small"></span></label><input id="sAiKey" type="password" placeholder="Optional" /></div>
+            <div class="two-col">
+              <div class="field"><label>Base URL</label><input id="sAiBaseUrl" type="text" /></div>
+              <div class="field"><label>Model</label><input id="sAiModel" type="text" /></div>
+            </div>
+            <div class="two-col">
+              <div class="field"><label>Adzuna App ID</label><input id="sAdzunaId" type="text" /></div>
+              <div class="field"><label>Adzuna Key <span id="sAdzunaBadge" class="muted small"></span></label><input id="sAdzunaKey" type="password" placeholder="Optional" /></div>
+            </div>
+            <div class="field"><label>Reed API Key <span id="sReedBadge" class="muted small"></span></label><input id="sReedKey" type="password" placeholder="Optional" /></div>
+            <button class="btn primary" id="btnSaveSettings">Save API Settings</button>
+            <div id="settingsSaveMsg" class="banner hidden"></div>
+          </div>
+        </div>
+      </details>
+    </main>
+  </section>
+
+  <!-- 5. RIGHT-SIDE PREVIEW DRAWER -->
+  <div id="drawerBackdrop" class="drawer-backdrop hidden"></div>
+  <aside id="jobDrawer" class="drawer hidden" aria-label="Role Details Preview">
+    <div class="drawer-header">
+      <div class="drawer-title-wrap">
+        <div class="company-avatar lg" id="drawerAvatar">RR</div>
+        <div>
+          <h3 id="drawerTitle">Role Title</h3>
+          <p class="muted small" id="drawerMeta">Company · Location</p>
+        </div>
+      </div>
+      <button class="btn ghost small" id="btnCloseDrawer" aria-label="Close drawer">✕</button>
+    </div>
+
+    <div class="drawer-body">
+      <div class="drawer-score-card">
+        <div id="drawerScoreRing"></div>
+        <div>
+          <strong style="display:block;font-size:0.92rem;">Match Breakdown</strong>
+          <div id="drawerReasons" class="drawer-reasons"></div>
+          <div id="drawerWarnings" class="drawer-warnings"></div>
+        </div>
+      </div>
+
+      <div class="badges" id="drawerBadges"></div>
+
+      <div class="drawer-section">
+        <h4>Matched Skills</h4>
+        <div class="badges" id="drawerSkills"></div>
+      </div>
+
+      <div class="drawer-section">
+        <h4>Role Description</h4>
+        <p id="drawerDesc" class="drawer-desc"></p>
+      </div>
+    </div>
+
+    <div class="drawer-footer">
+      <button class="btn secondary" id="drawerSaveBtn">Save</button>
+      <button class="btn secondary" id="drawerTailorBtn">Tailor CV</button>
+      <button class="btn primary" id="drawerApplyBtn">Apply Now ↗</button>
+    </div>
+  </aside>
+
+  <!-- MODAL: QUICK APPLY ASSISTANT -->
+  <div id="applyModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content modal-wide card">
+      <div class="card-title-row">
+        <div>
+          <span class="badge visa-ok" id="qaBatchBadge" style="margin-bottom:6px;display:inline-block;">Quick Apply</span>
+          <h3 id="qaTitle" style="margin:0;">Role Title</h3>
+          <p class="muted small" id="qaMeta">Company · Location</p>
+        </div>
+        <button class="btn ghost small" id="btnCloseApplyModal">✕</button>
+      </div>
+
+      <div class="qa-candidate-bar" id="qaCandidateBar"></div>
+
+      <div class="two-col">
+        <div class="field">
+          <label>Tailored CV</label>
+          <div class="actions-row">
+            <button class="btn secondary small" id="qaPrintCv">Save PDF CV</button>
+            <button class="btn secondary small" id="qaDownloadCv">Download HTML</button>
+            <button class="btn ghost small" id="qaOpenFullStudio">Open Studio</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>Deadline &amp; Notes</label>
+          <div class="two-col">
+            <input id="qaDeadline" type="date" />
+            <input id="qaNotes" type="text" placeholder="Optional note..." />
+          </div>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="card-title-row" style="margin-bottom:4px;">
+          <label style="margin:0;">Pre-Filled Visa &amp; Screening Answers</label>
+          <button class="btn ghost small" id="qaCopyAllAnswers">Copy All</button>
+        </div>
+        <div id="qaAnswers" class="answers-list qa-scroll"></div>
+      </div>
+
+      <div class="field">
+        <div class="card-title-row" style="margin-bottom:4px;">
+          <label style="margin:0;">Cover Letter</label>
+          <button class="btn ghost small" id="qaCopyCover">Copy</button>
+        </div>
+        <textarea id="qaCoverLetter" rows="5"></textarea>
+      </div>
+
+      <div class="card-title-row" style="margin-top:12px;margin-bottom:0;">
+        <div class="actions-row">
+          <button class="btn ghost small hidden" id="qaPrevRole">← Previous</button>
+          <button class="btn ghost small hidden" id="qaNextRole">Next →</button>
+        </div>
+        <div class="actions-row">
+          <button class="btn secondary" id="qaSaveDraft">Save Draft</button>
+          <button class="btn success" id="qaLaunchAndApply">Open Apply Portal &amp; Mark Applied ↗</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD JOB LINK -->
+  <div id="importModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content card">
+      <div class="card-title-row">
+        <h3>Add Any Job</h3>
+        <button class="btn ghost small" id="btnCloseImportModal">✕</button>
+      </div>
+      <div class="two-col">
+        <div class="field"><label>Job Title *</label><input id="mTitle" type="text" placeholder="e.g. Graduate Software Engineer" /></div>
+        <div class="field"><label>Company *</label><input id="mCompany" type="text" placeholder="e.g. Monzo" /></div>
+        <div class="field"><label>Location</label><input id="mLocation" type="text" placeholder="e.g. London, UK" /></div>
+        <div class="field"><label>Apply URL</label><input id="mUrl" type="url" placeholder="https://..." /></div>
+        <div class="field"><label>Closing Date (optional)</label><input id="mDeadline" type="date" /></div>
+        <div class="field"><label>Salary (optional)</label><input id="mSalary" type="text" placeholder="e.g. £55,000" /></div>
+        <div class="field"><label>Tags (comma-separated)</label><input id="mTags" type="text" placeholder="Python, Graduate" /></div>
+      </div>
+      <div class="field"><label>Job Description</label><textarea id="mDesc" rows="4" placeholder="Paste description to match skills & visa rules..."></textarea></div>
+      <div id="importError" class="banner hidden" style="border-color: rgba(239, 68, 68, 0.5); background: rgba(239, 68, 68, 0.14); color: #fca5a5;"></div>
+      <div class="actions-row right">
+        <button class="btn secondary" id="btnCancelImport">Cancel</button>
+        <button class="btn primary" id="btnSubmitImport">Add Job</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
