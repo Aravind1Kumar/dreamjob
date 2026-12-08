@@ -57,7 +57,7 @@ function safeParse(str, fallback) {
 }
 
 const UK_HERO_LOC_RE = /\b(united kingdom|uk|england|scotland|wales|northern ireland|london|manchester|birmingham|edinburgh|glasgow|bristol|cambridge|oxford|leeds|brighton|belfast|sheffield|nottingham|newcastle|liverpool|cardiff|southampton|reading|guildford|bath|york|coventry|leicester|exeter|warwick|aberdeen|dundee|swansea|milton keynes)\b/i;
-const NON_UK_HERO_REGION_RE = /\b(americas|emea|apac|latam|usa|united states|u\.s\.|canada|toronto|vancouver|germany|berlin|munich|france|paris|netherlands|amsterdam|ireland|dublin|switzerland|zurich|spain|madrid|italy|milan|india|bangalore|bengaluru|singapore|australia|sydney|melbourne|tokyo|japan)\b|(?:^|[\s,/(-])(?:us|eu)(?:$|[\s,/)-])/i;
+const NON_UK_HERO_REGION_RE = /\b(americas|emea|apac|latam|worldwide|global|usa|united states|u\.s\.|alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|florida|georgia|hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|new york|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|south dakota|tennessee|texas|utah|vermont|virginia|washington|d\.c\.|west virginia|wisconsin|wyoming|canada|toronto|vancouver|montreal|ontario|germany|berlin|munich|france|paris|netherlands|amsterdam|ireland|dublin|switzerland|zurich|spain|madrid|italy|milan|india|bangalore|bengaluru|singapore|australia|sydney|melbourne|tokyo|japan|brazil|sao paulo)\b|(?:^|[\s,/(-])(?:us|eu|al|ca|tx|ny|dc|va|wa|ma|il|ga|fl)(?:$|[\s,/)-])/i;
 
 export function isUkHeroLocation(location = '') {
   const loc = String(location || '').trim();

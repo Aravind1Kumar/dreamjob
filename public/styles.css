@@ -235,12 +235,12 @@ html[data-theme="dark"] .hero-soft-gradient {
 .plane-sparkle.s2 { color: var(--indigo); font-size: 10px; }
 @keyframes heroPlaneArc { 0% { transform: translate3d(0,50px,0) rotate(-14deg); opacity: 0; } 14% { opacity: 1; } 60% { transform: translate3d(52vw,-20px,0) rotate(4deg); opacity: 1; } 100% { transform: translate3d(105vw,-50px,0) rotate(-6deg); opacity: 0; } }
 
-.hero-container { position: relative; z-index: 2; max-width: 1380px; margin: 0 auto; padding: 24px 24px 16px; }
+.hero-container { position: relative; z-index: 2; max-width: 1408px; margin: 0 auto; padding: 24px 20px 16px; }
 .hero-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 432px;
   grid-template-rows: auto auto auto;
-  column-gap: 28px;
+  column-gap: 24px;
   row-gap: 16px;
   align-items: start;
 }
@@ -292,11 +292,12 @@ html[data-theme="dark"] .hero-visual-stage { background: transparent; }
 
 /* FULL-WIDTH 3-FIELD SEARCH BAR */
 .hero-search-bar {
-  display: grid; grid-template-columns: minmax(220px, 1.15fr) minmax(220px, 1fr) minmax(220px, 0.95fr) auto; gap: 10px; align-items: end;
+  display: grid; grid-template-columns: minmax(220px, 1fr) minmax(220px, 1fr) minmax(220px, 1fr) auto; gap: 8px; align-items: end;
   background: var(--surface-solid); border: 1px solid var(--border);
-  padding: 12px 14px; border-radius: 24px; box-shadow: var(--shadow-lg), var(--clay-inset);
+  padding: 12px; border-radius: 24px; box-shadow: var(--shadow-lg), var(--clay-inset);
   transition: box-shadow var(--ease), border-color var(--ease);
 }
+.hero-search-bar .hs-actions .btn { padding: 0 15px; }
 .hero-search-bar:focus-within { border-color: var(--indigo); box-shadow: 0 0 0 4px rgba(108, 115, 224, 0.16), var(--shadow-lg); }
 @media (max-width: 820px) { .hero-search-bar { grid-template-columns: 1fr; } .hero-search-bar .hs-actions { justify-self: stretch; } }
 
@@ -378,9 +379,9 @@ html[data-theme="dark"] .hero-visual-stage { background: transparent; }
   color: var(--text); text-decoration: none; cursor: pointer; pointer-events: auto; z-index: 16;
   transition: transform var(--ease), border-color var(--ease), box-shadow var(--ease), opacity 260ms ease;
 }
-.floating-card.fc-pos-0 { top: -8px; left: -12px; animation: gentleFloat 5.2s ease-in-out infinite; }
-.floating-card.fc-pos-1 { top: 38%; right: 0px; animation: gentleFloat 6.4s ease-in-out infinite 0.7s; }
-.floating-card.fc-pos-2 { bottom: -8px; left: -12px; animation: gentleFloat 5.8s ease-in-out infinite 1.2s; }
+.floating-card.fc-pos-0 { top: -14px; left: -24px; animation: gentleFloat 5.2s ease-in-out infinite; }
+.floating-card.fc-pos-1 { top: 44%; right: -6px; animation: gentleFloat 6.4s ease-in-out infinite 0.7s; }
+.floating-card.fc-pos-2 { bottom: -14px; left: -22px; animation: gentleFloat 5.8s ease-in-out infinite 1.2s; }
 
 .floating-card:hover, .floating-card:focus-within {
   animation-play-state: paused; z-index: 25;
