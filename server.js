@@ -31,6 +31,14 @@ function sendJson(res, status, payload) {
 }
 
 async function readBody(req) {
+  if (req.body !== undefined && req.body !== null) {
+    if (typeof req.body === 'string') return req.body ? JSON.parse(req.body) : {};
+    if (Buffer.isBuffer(req.body)) {
+      const str = req.body.toString('utf8');
+      return str ? JSON.parse(str) : {};
+    }
+    if (typeof req.body === 'object') return req.body;
+  }
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
   const raw = Buffer.concat(chunks).toString('utf8');
@@ -109,7 +117,7 @@ export function buildHeroJobs(scoredActiveJobs, maxCount = 3) {
   return picked.map(({ _heroRank, ...rest }) => rest);
 }
 
-export function createAppServer({ dbPath, port = Number(process.env.PORT) || 3456, linkFetcher = fetch } = {}) {
+export function createRequestHandler({ dbPath, linkFetcher = fetch } = {}) {
   const db = initDb(dbPath);
 
   // Keep starter roles up to date on startup without disturbing user applications or synced/custom jobs
@@ -137,8 +145,8 @@ export function createAppServer({ dbPath, port = Number(process.env.PORT) || 345
     );
   }
 
-  const server = http.createServer(async (req, res) => {
-    const urlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  const handleRequest = async (req, res) => {
+    const urlObj = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
     const pathname = urlObj.pathname;
 
     try {
@@ -583,9 +591,8 @@ export function createAppServer({ dbPath, port = Number(process.env.PORT) || 345
       console.error(err);
       sendJson(res, 500, { error: err.message || 'Internal Server Error' });
     }
-  });
+  };
 
-  let maintenanceTimer = null;
   const runMaintenanceCycle = async (withSync = false) => {
     try {
       await revalidateJobLinks(db, { limit: 40, fetchImpl: linkFetcher });
@@ -601,14 +608,24 @@ export function createAppServer({ dbPath, port = Number(process.env.PORT) || 345
     }
   };
 
-  server.db = db;
-  server.runMaintenanceCycle = runMaintenanceCycle;
+  handleRequest.db = db;
+  handleRequest.runMaintenanceCycle = runMaintenanceCycle;
+  return handleRequest;
+}
+
+export function createAppServer({ dbPath, port = Number(process.env.PORT) || 3456, linkFetcher = fetch } = {}) {
+  const handleRequest = createRequestHandler({ dbPath, linkFetcher });
+  const server = http.createServer(handleRequest);
+  let maintenanceTimer = null;
+
+  server.db = handleRequest.db;
+  server.runMaintenanceCycle = handleRequest.runMaintenanceCycle;
   server.start = () =>
     new Promise((resolve) => {
       server.listen(port, '127.0.0.1', () => {
         const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
         maintenanceTimer = setInterval(() => {
-          runMaintenanceCycle(true);
+          handleRequest.runMaintenanceCycle(true);
         }, SIX_HOURS_MS);
         maintenanceTimer.unref();
         resolve(server);
@@ -623,6 +640,14 @@ export function createAppServer({ dbPath, port = Number(process.env.PORT) || 345
   });
 
   return server;
+}
+
+let cachedServerlessHandler = null;
+export default async function handler(req, res) {
+  if (!cachedServerlessHandler) {
+    cachedServerlessHandler = createRequestHandler();
+  }
+  return cachedServerlessHandler(req, res);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

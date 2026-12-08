@@ -1394,6 +1394,7 @@ function renderJobsList(data) {
   const jobs = rawJobs.filter((j) => !isClientJobExpired(j));
   const { categoryCounts, stats, cityCounts, heroJobs: serverHero } = data;
   state.jobs = jobs;
+  state.totalDbRoles = stats?.totalRoles ?? jobs.length;
   state.heroJobs = selectHeroJobs(jobs, Array.isArray(serverHero) ? serverHero : []);
   renderHeroFloatingCards(state.heroJobs);
 
@@ -2961,4 +2962,18 @@ function initAutoExpiryRefresh() {
   await Promise.all([loadProfile(), loadApplications()]);
   await loadJobs(true);
   initAutoExpiryRefresh();
+
+  // On fresh ephemeral serverless containers, populate live boards asynchronously in the background
+  if ((state.totalDbRoles ?? state.jobs.length) <= 12 && !sessionStorage.getItem('dreamjob_live_bootstrapped')) {
+    sessionStorage.setItem('dreamjob_live_bootstrapped', '1');
+    api('/api/jobs/sync', {
+      method: 'POST',
+      body: JSON.stringify({
+        sources: ['boards', 'arbeitnow', 'remotive', 'github_uk'],
+        location: 'London'
+      })
+    })
+      .then(() => loadJobs(false))
+      .catch(() => {});
+  }
 })();

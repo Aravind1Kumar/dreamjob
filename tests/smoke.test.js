@@ -360,3 +360,53 @@ test('60-day expiry, closing_soon flag, dynamic heroJobs selection, dead 404 lin
     fs.rmSync(isoDir, { recursive: true, force: true });
   }
 });
+
+test('Vercel serverless handler boots on VERCEL=1 using /tmp SQLite and handles pre-parsed JSON bodies', async () => {
+  const prevVercel = process.env.VERCEL;
+  process.env.VERCEL = '1';
+  try {
+    const mod = await import(`../api/index.js?vercelTest=${Date.now()}`);
+    const serverlessHandler = mod.default;
+
+    const invoke = (method, url, body = null) =>
+      new Promise((resolve) => {
+        const headers = {};
+        let statusCode = 200;
+        const chunks = [];
+        const req = {
+          method,
+          url,
+          headers: { host: 'dreamjob-two.vercel.app' },
+          body,
+          async *[Symbol.asyncIterator]() {}
+        };
+        const res = {
+          writeHead(code, hdrs) {
+            statusCode = code;
+            Object.assign(headers, hdrs || {});
+          },
+          end(data) {
+            if (data) chunks.push(Buffer.isBuffer(data) ? data : Buffer.from(String(data)));
+            resolve({ statusCode, headers, body: Buffer.concat(chunks).toString('utf8') });
+          }
+        };
+        serverlessHandler(req, res);
+      });
+
+    const health = await invoke('GET', '/api/health');
+    assert.equal(health.statusCode, 200);
+    const healthJson = JSON.parse(health.body);
+    assert.equal(healthJson.ok, true);
+    assert.ok(healthJson.counts.jobs >= 6);
+
+    const parsed = await invoke('POST', '/api/profile/parse-cv', {
+      fileName: 'cv.txt',
+      text: 'alex@ox.ac.uk Skills: Python, TypeScript'
+    });
+    assert.equal(parsed.statusCode, 200);
+    assert.equal(JSON.parse(parsed.body).email, 'alex@ox.ac.uk');
+  } finally {
+    if (prevVercel === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = prevVercel;
+  }
+});

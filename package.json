@@ -9,6 +9,6 @@
     "test": "node tests/smoke.test.js"
   },
   "engines": {
-    "node": ">=22.5.0"
+    "node": "24.x"
   }
 }

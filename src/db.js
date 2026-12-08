@@ -1,21 +1,41 @@
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DATA_DIR = path.resolve(__dirname, '..', 'data');
-fs.mkdirSync(DATA_DIR, { recursive: true });
 
-const DB_PATH = path.join(DATA_DIR, 'roleradar.db');
+function resolveDefaultDbPath() {
+  if (process.env.VERCEL === '1' || process.env.NOW_REGION || process.env.AWS_LAMBDA_FUNCTION_NAME) {
+    const tmpDir = path.join(os.tmpdir(), 'dreamjob-data');
+    fs.mkdirSync(tmpDir, { recursive: true });
+    return path.join(tmpDir, 'roleradar.db');
+  }
+  const localDir = path.resolve(__dirname, '..', 'data');
+  try {
+    fs.mkdirSync(localDir, { recursive: true });
+    fs.accessSync(localDir, fs.constants.W_OK);
+    return path.join(localDir, 'roleradar.db');
+  } catch {
+    const tmpDir = path.join(os.tmpdir(), 'dreamjob-data');
+    fs.mkdirSync(tmpDir, { recursive: true });
+    return path.join(tmpDir, 'roleradar.db');
+  }
+}
 
 /**
  * Initialize SQLite database using Node's built-in node:sqlite module.
  * Creates schema and seeds default profile, settings, and ATS boards on first run.
  */
-export function initDb(dbPath = DB_PATH) {
+export function initDb(dbPath = resolveDefaultDbPath()) {
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   const db = new DatabaseSync(dbPath);
-  db.exec('PRAGMA journal_mode = WAL;');
+  try {
+    db.exec('PRAGMA journal_mode = WAL;');
+  } catch {
+    // Fallback cleanly if filesystem restricts WAL mode
+  }
   db.exec('PRAGMA foreign_keys = ON;');
 
   db.exec(`
