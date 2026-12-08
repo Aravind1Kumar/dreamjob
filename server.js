@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { initDb, getProfile, updateProfile, getSettings, updateSettings } from './src/db.js';
-import { scoreJob, inferInternshipType, evaluateJobExpiration, parseDateToIso } from './src/matcher.js';
-import { syncLiveSources, insertCustomJob, getSeedFallbackJobs } from './src/sources.js';
+import { scoreJob, inferInternshipType, evaluateJobExpiration, parseDateToIso, getJobAgeDays } from './src/matcher.js';
+import { syncLiveSources, insertCustomJob, getSeedFallbackJobs, validateApplyUrl, revalidateJobLinks } from './src/sources.js';
 import { buildApplicationPackage } from './src/tailor.js';
 import { parseCvContent } from './src/cvParser.js';
 
@@ -56,7 +56,49 @@ function safeParse(str, fallback) {
   }
 }
 
-export function createAppServer({ dbPath, port = Number(process.env.PORT) || 3456 } = {}) {
+export function buildHeroJobs(scoredActiveJobs, maxCount = 4) {
+  const candidates = scoredActiveJobs
+    .filter((j) => {
+      if (j.is_expired) return false;
+      const age = j.age_days;
+      if (age !== null && age > 60) return false;
+      return /^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(String(j.apply_url || '').trim());
+    })
+    .map((j) => {
+      let rank = Number(j.match?.score || 0);
+      if (j.visa_signal === 'Likely Sponsors') rank += 18;
+      else if (j.visa_signal === 'Visa Friendly / Student OK') rank += 12;
+      else if (j.visa_signal === 'No Sponsorship') rank -= 30;
+      if (j.closing_soon) rank += 20;
+      if (j.age_days !== null && j.age_days < 4) rank += 14;
+      else if (j.age_days !== null && j.age_days < 14) rank += 6;
+      return { ...j, _heroRank: rank };
+    })
+    .sort((a, b) => b._heroRank - a._heroRank);
+
+  const picked = [];
+  const seenCompanies = new Set();
+  for (const job of candidates) {
+    const compKey = String(job.company || '').trim().toLowerCase();
+    if (!seenCompanies.has(compKey)) {
+      seenCompanies.add(compKey);
+      picked.push(job);
+      if (picked.length >= maxCount) break;
+    }
+  }
+  if (picked.length < Math.min(3, candidates.length)) {
+    const pickedIds = new Set(picked.map((p) => p.id));
+    for (const job of candidates) {
+      if (pickedIds.has(job.id)) continue;
+      picked.push(job);
+      pickedIds.add(job.id);
+      if (picked.length >= Math.min(3, maxCount)) break;
+    }
+  }
+  return picked.map(({ _heroRank, ...rest }) => rest);
+}
+
+export function createAppServer({ dbPath, port = Number(process.env.PORT) || 3456, linkFetcher = fetch } = {}) {
   const db = initDb(dbPath);
 
   // Keep starter roles up to date on startup without disturbing user applications or synced/custom jobs
@@ -71,7 +113,9 @@ export function createAppServer({ dbPath, port = Number(process.env.PORT) || 345
       salary = excluded.salary,
       description = excluded.description,
       tags_json = excluded.tags_json,
-      posted_at = excluded.posted_at
+      posted_at = excluded.posted_at,
+      is_expired = 0,
+      expiration_reason = ''
   `);
   for (const j of getSeedFallbackJobs().filter((item) => !item.is_expired)) {
     insertSeed.run(
@@ -210,6 +254,31 @@ export function createAppServer({ dbPath, port = Number(process.env.PORT) || 345
         }
       }
 
+      if (pathname === '/api/jobs/revalidate' && req.method === 'POST') {
+        const body = await readBody(req);
+        const linkReport = await revalidateJobLinks(db, { limit: Number(body.limit) || 40, fetchImpl: linkFetcher });
+        let syncReport = null;
+        if (body.sync) {
+          const settings = getSettings(db);
+          syncReport = await syncLiveSources(db, settings, body);
+        }
+        return sendJson(res, 200, { ...linkReport, syncReport });
+      }
+
+      if (pathname === '/api/jobs/check-url' && req.method === 'POST') {
+        const body = await readBody(req);
+        const jobRow = body.job_id ? db.prepare('SELECT * FROM jobs WHERE id = ?').get(body.job_id) : null;
+        const targetUrl = body.url || jobRow?.apply_url || '';
+        const check = await validateApplyUrl(targetUrl, linkFetcher);
+        if (check.expired && jobRow) {
+          db.prepare("UPDATE jobs SET is_expired = 1, expiration_reason = ?, url_checked_at = datetime('now') WHERE id = ?")
+            .run(check.reason || 'Apply URL returned 404/410', jobRow.id);
+        } else if (jobRow) {
+          db.prepare("UPDATE jobs SET url_checked_at = datetime('now') WHERE id = ?").run(jobRow.id);
+        }
+        return sendJson(res, 200, check);
+      }
+
       if (pathname === '/api/jobs' && req.method === 'GET') {
         const query = (urlObj.searchParams.get('q') || '').trim();
         const section = (urlObj.searchParams.get('section') || 'all').trim().toLowerCase();
@@ -225,16 +294,46 @@ export function createAppServer({ dbPath, port = Number(process.env.PORT) || 345
         const rows = db.prepare('SELECT * FROM jobs ORDER BY fetched_at DESC').all().map(hydrateJobRow);
         const appRows = db.prepare('SELECT job_id, status FROM applications').all();
         const appStatusMap = new Map(appRows.map((a) => [a.job_id, a.status]));
+        const markExpiredStmt = db.prepare('UPDATE jobs SET is_expired = 1, expiration_reason = ? WHERE id = ?');
 
-        const baseFiltered = rows
+        const activeRows = [];
+        for (const job of rows) {
+          const effectivePostedAt = job.posted_at || String(job.fetched_at || '').slice(0, 10);
+          const exp = evaluateJobExpiration({
+            title: job.title,
+            description: job.description,
+            closingDate: job.closing_date,
+            postedAt: effectivePostedAt,
+            isExpired: Boolean(job.is_expired),
+            expirationReason: job.expiration_reason
+          });
+          if (exp.is_expired) {
+            if (!job.is_expired) markExpiredStmt.run(exp.reason || 'Expired', job.id);
+            continue;
+          }
+          activeRows.push({
+            ...job,
+            posted_at: effectivePostedAt,
+            closing_date: exp.closing_date || job.closing_date,
+            closing_soon: exp.closing_soon,
+            days_until_closing: exp.days_until_closing,
+            age_days: getJobAgeDays(effectivePostedAt),
+            is_expired: 0
+          });
+        }
+
+        const scoredAllActive = activeRows
+          .map((job) => ({
+            ...job,
+            match: scoreJob(job, profile),
+            application_status: appStatusMap.get(job.id) || null
+          }))
+          .sort((a, b) => b.match.score - a.match.score);
+
+        const heroJobs = buildHeroJobs(scoredAllActive, 4);
+
+        const baseFiltered = activeRows
           .filter((job) => {
-            const exp = evaluateJobExpiration({
-              title: job.title,
-              description: job.description,
-              closingDate: job.closing_date,
-              postedAt: job.posted_at
-            });
-            if (exp.is_expired) return false;
             if (query) {
               const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
               const hay = `${job.title} ${job.company} ${job.description} ${job.tags.join(' ')} ${job.role_category}`.toLowerCase();
@@ -318,7 +417,7 @@ export function createAppServer({ dbPath, port = Number(process.env.PORT) || 345
           return true;
         });
 
-        return sendJson(res, 200, { total: filtered.length, categoryCounts, stats, cityCounts, jobs: filtered });
+        return sendJson(res, 200, { total: filtered.length, categoryCounts, stats, cityCounts, heroJobs, jobs: filtered });
       }
 
       if (pathname === '/api/applications/prepare' && req.method === 'POST') {
@@ -356,7 +455,9 @@ export function createAppServer({ dbPath, port = Number(process.env.PORT) || 345
 
       if (pathname === '/api/applications' && req.method === 'GET') {
         const rows = db.prepare(`
-          SELECT a.*, j.title, j.company, j.location, j.level, j.role_category, j.visa_signal, j.apply_url, j.source
+          SELECT a.*, j.title, j.company, j.location, j.level, j.role_category,
+                 j.visa_signal, j.apply_url, j.source, j.closing_date, j.posted_at,
+                 j.fetched_at, j.description, j.is_expired, j.expiration_reason
           FROM applications a
           JOIN jobs j ON j.id = a.job_id
           ORDER BY a.updated_at DESC
@@ -364,10 +465,24 @@ export function createAppServer({ dbPath, port = Number(process.env.PORT) || 345
         return sendJson(
           res,
           200,
-          rows.map((r) => ({
-            ...r,
-            screening_answers: safeParse(r.screening_answers_json, [])
-          }))
+          rows.map((r) => {
+            const exp = evaluateJobExpiration({
+              title: r.title,
+              description: r.description,
+              closingDate: r.closing_date,
+              postedAt: r.posted_at || String(r.fetched_at || '').slice(0, 10),
+              isExpired: Boolean(r.is_expired),
+              expirationReason: r.expiration_reason
+            });
+            const { description, ...rest } = r;
+            return {
+              ...rest,
+              closing_date: exp.closing_date || r.closing_date,
+              job_is_expired: exp.is_expired,
+              job_expiration_reason: exp.reason,
+              screening_answers: safeParse(r.screening_answers_json, [])
+            };
+          })
         );
       }
 
@@ -459,11 +574,42 @@ export function createAppServer({ dbPath, port = Number(process.env.PORT) || 345
     }
   });
 
+  let maintenanceTimer = null;
+  const runMaintenanceCycle = async (withSync = false) => {
+    try {
+      await revalidateJobLinks(db, { limit: 40, fetchImpl: linkFetcher });
+      if (withSync) {
+        const settings = getSettings(db);
+        await syncLiveSources(db, settings, {
+          sources: ['boards', 'arbeitnow', 'remotive', 'github_uk'],
+          location: 'London'
+        });
+      }
+    } catch (err) {
+      console.error('Scheduled job validation error:', err.message);
+    }
+  };
+
   server.db = db;
+  server.runMaintenanceCycle = runMaintenanceCycle;
   server.start = () =>
     new Promise((resolve) => {
-      server.listen(port, '127.0.0.1', () => resolve(server));
+      server.listen(port, '127.0.0.1', () => {
+        const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
+        maintenanceTimer = setInterval(() => {
+          runMaintenanceCycle(true);
+        }, SIX_HOURS_MS);
+        maintenanceTimer.unref();
+        resolve(server);
+      });
     });
+
+  server.on('close', () => {
+    if (maintenanceTimer) {
+      clearInterval(maintenanceTimer);
+      maintenanceTimer = null;
+    }
+  });
 
   return server;
 }

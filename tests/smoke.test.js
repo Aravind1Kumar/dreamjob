@@ -267,3 +267,91 @@ test('CV upload parser extracts email, links, and skills, and prepare highlights
   const pkg = await prepRes.json();
   assert.ok(pkg.application.tailored_cv_html.includes('<mark class="kw-hit">'));
 });
+
+test('60-day expiry, closing_soon flag, dynamic heroJobs selection, dead 404 link removal, and Closed history', async () => {
+  const ref = new Date('2026-12-09T00:00:00Z');
+  // 61 days old without deadline -> expired
+  assert.equal(evaluateJobExpiration({ title: 'No Deadline Old', postedAt: '2026-10-08' }, ref).is_expired, true);
+  // 61 days old WITH future deadline -> still open
+  assert.equal(evaluateJobExpiration({ title: 'Future Closing', postedAt: '2026-10-08', closingDate: '2026-12-20' }, ref).is_expired, false);
+  // Deadline within 7 days -> closing_soon true
+  const soon = evaluateJobExpiration({ title: 'Ending Soon', postedAt: '2026-12-01', closingDate: '2026-12-14' }, ref);
+  assert.equal(soon.is_expired, false);
+  assert.equal(soon.closing_soon, true);
+
+  // Spin up an isolated server with mocked linkFetcher returning 404 for a specific closed employer link
+  const isoDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dreamjob-hero-'));
+  const isoDb = path.join(isoDir, 'hero.db');
+  const closedUrl = 'https://example.com/jobs/expired-404';
+  const mockServer = createAppServer({
+    dbPath: isoDb,
+    port: 0,
+    linkFetcher: async (u) => ({
+      status: String(u) === closedUrl ? 404 : 200,
+      ok: String(u) !== closedUrl
+    })
+  });
+  await mockServer.start();
+  const mockUrl = `http://127.0.0.1:${mockServer.address().port}`;
+
+  try {
+    // Add custom job with mocked 404 URL + save it into My Applications
+    const createRes = await fetch(`${mockUrl}/api/jobs/custom`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Graduate Platform Engineer 2027',
+        company: 'MockDeadCorp',
+        location: 'London, UK',
+        apply_url: closedUrl,
+        closing_date: '2027-03-01',
+        description: 'Python TypeScript Kubernetes Skilled Worker visa sponsorship provided'
+      })
+    });
+    assert.equal(createRes.status, 201);
+    const createdJob = await createRes.json();
+
+    await fetch(`${mockUrl}/api/applications`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ job_id: createdJob.id, status: 'Applied' })
+    });
+
+    const beforeRes = await fetch(`${mockUrl}/api/jobs?section=all`);
+    const beforeData = await beforeRes.json();
+    assert.ok(Array.isArray(beforeData.heroJobs) && beforeData.heroJobs.length >= 3 && beforeData.heroJobs.length <= 5);
+    assert.ok(beforeData.heroJobs.every((h) => /^https?:\/\//.test(h.apply_url) && !h.is_expired));
+    // Distinct companies in hero when >=3 companies exist
+    const heroCos = new Set(beforeData.heroJobs.map((h) => h.company.toLowerCase()));
+    assert.equal(heroCos.size, beforeData.heroJobs.length);
+
+    // Run check-url on the 404 link (same mechanism used by hero click / 6h scheduler)
+    const checkRes = await fetch(`${mockUrl}/api/jobs/check-url`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ job_id: createdJob.id })
+    });
+    const checkData = await checkRes.json();
+    assert.equal(checkData.expired, true);
+    assert.equal(checkData.status, 404);
+
+    // Verify expired job disappeared from Browse Jobs, heroJobs, and stats counts immediately
+    const afterRes = await fetch(`${mockUrl}/api/jobs?section=all`);
+    const afterData = await afterRes.json();
+    assert.equal(afterData.jobs.some((j) => j.id === createdJob.id), false);
+    assert.equal(afterData.heroJobs.some((j) => j.id === createdJob.id), false);
+    assert.equal(afterData.stats.totalRoles, beforeData.stats.totalRoles - 1);
+
+    // Verify user's saved/applied record remains in My Applications labelled Closed
+    const appsRes = await fetch(`${mockUrl}/api/applications`);
+    const appsData = await appsRes.json();
+    const trackedClosed = appsData.find((a) => a.job_id === createdJob.id);
+    assert.ok(trackedClosed);
+    assert.equal(trackedClosed.status, 'Applied');
+    assert.equal(trackedClosed.job_is_expired, true);
+  } finally {
+    mockServer.close();
+    mockServer.db.close();
+    fs.rmSync(isoDir, { recursive: true, force: true });
+  }
+});

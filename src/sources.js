@@ -506,7 +506,9 @@ export async function syncLiveSources(db, settings, options = {}) {
       tags_json = excluded.tags_json,
       posted_at = excluded.posted_at,
       closing_date = excluded.closing_date,
-      fetched_at = datetime('now')
+      fetched_at = datetime('now'),
+      is_expired = 0,
+      expiration_reason = ''
   `);
   const deleteUntrackedExpired = db.prepare(`
     DELETE FROM jobs
@@ -583,4 +585,106 @@ export function insertCustomJob(db, input) {
   );
 
   return job;
+}
+
+/**
+ * Validate whether an employer apply_url looks well-formed HTTP(S) and check for 404/410 responses.
+ */
+export async function validateApplyUrl(rawUrl, fetchImpl = fetch) {
+  let parsed;
+  try {
+    parsed = new URL(String(rawUrl || '').trim());
+  } catch {
+    return { ok: false, expired: false, status: 0, reason: 'Invalid URL format.' };
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return { ok: false, expired: false, status: 0, reason: 'URL must use http or https.' };
+  }
+
+  const probe = async (method) => {
+    const res = await fetchImpl(parsed.href, {
+      method,
+      redirect: 'follow',
+      signal: AbortSignal.timeout(5500),
+      headers: { 'User-Agent': 'DreamJob/1.0 (+https://github.com/Aravind1Kumar/dreamjob)' }
+    });
+    if (res.body?.cancel) res.body.cancel().catch(() => {});
+    return res;
+  };
+
+  try {
+    let res = await probe('HEAD');
+    if (res.status === 405 || res.status === 501) {
+      res = await probe('GET');
+    }
+    if (res.status === 404 || res.status === 410) {
+      return {
+        ok: false,
+        expired: true,
+        status: res.status,
+        reason: `Apply URL returned HTTP ${res.status}.`
+      };
+    }
+    return { ok: true, expired: false, status: res.status };
+  } catch (err) {
+    return { ok: true, expired: false, transient: true, status: 0, reason: err.message };
+  }
+}
+
+/**
+ * Sweep active jobs for expiration rules (closing date, 60-day age limit, closed text)
+ * and re-validate live HTTP apply URLs, marking dead 404/410 links as expired without removing user history.
+ */
+export async function revalidateJobLinks(db, { limit = 30, fetchImpl = fetch } = {}) {
+  const rows = db.prepare('SELECT * FROM jobs WHERE is_expired = 0').all();
+  const markExpiredStmt = db.prepare(`
+    UPDATE jobs
+    SET is_expired = 1,
+        expiration_reason = ?,
+        url_checked_at = datetime('now')
+    WHERE id = ?
+  `);
+  const markCheckedStmt = db.prepare(`UPDATE jobs SET url_checked_at = datetime('now') WHERE id = ?`);
+
+  let expiredByRules = 0;
+  let expiredByUrl = 0;
+  const activeWithHttp = [];
+
+  for (const row of rows) {
+    const exp = evaluateJobExpiration({
+      title: row.title,
+      description: row.description,
+      closingDate: row.closing_date,
+      postedAt: row.posted_at || String(row.fetched_at || '').slice(0, 10),
+      isExpired: Boolean(row.is_expired),
+      expirationReason: row.expiration_reason
+    });
+    if (exp.is_expired) {
+      markExpiredStmt.run(exp.reason || 'Expired', row.id);
+      expiredByRules++;
+    } else if (/^https?:\/\//i.test(row.apply_url || '')) {
+      activeWithHttp.push(row);
+    }
+  }
+
+  activeWithHttp.sort((a, b) => String(a.url_checked_at || '').localeCompare(String(b.url_checked_at || '')));
+  const batch = activeWithHttp.slice(0, limit);
+
+  const concurrency = 5;
+  for (let i = 0; i < batch.length; i += concurrency) {
+    const slice = batch.slice(i, i + concurrency);
+    await Promise.all(
+      slice.map(async (row) => {
+        const result = await validateApplyUrl(row.apply_url, fetchImpl);
+        if (result.expired) {
+          markExpiredStmt.run(result.reason, row.id);
+          expiredByUrl++;
+        } else {
+          markCheckedStmt.run(row.id);
+        }
+      })
+    );
+  }
+
+  return { checked: batch.length, expiredByRules, expiredByUrl };
 }

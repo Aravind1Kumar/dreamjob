@@ -77,7 +77,10 @@ export function initDb(dbPath = DB_PATH) {
       posted_at TEXT NOT NULL DEFAULT '',
       closing_date TEXT NOT NULL DEFAULT '',
       fetched_at TEXT NOT NULL DEFAULT (datetime('now')),
-      is_custom INTEGER NOT NULL DEFAULT 0
+      is_custom INTEGER NOT NULL DEFAULT 0,
+      is_expired INTEGER NOT NULL DEFAULT 0,
+      expiration_reason TEXT NOT NULL DEFAULT '',
+      url_checked_at TEXT NOT NULL DEFAULT ''
     );
 
     CREATE TABLE IF NOT EXISTS applications (
@@ -98,6 +101,15 @@ export function initDb(dbPath = DB_PATH) {
   const jobColumns = db.prepare('PRAGMA table_info(jobs)').all();
   if (!jobColumns.some((c) => c.name === 'closing_date')) {
     db.exec("ALTER TABLE jobs ADD COLUMN closing_date TEXT NOT NULL DEFAULT '';");
+  }
+  if (!jobColumns.some((c) => c.name === 'is_expired')) {
+    db.exec('ALTER TABLE jobs ADD COLUMN is_expired INTEGER NOT NULL DEFAULT 0;');
+  }
+  if (!jobColumns.some((c) => c.name === 'expiration_reason')) {
+    db.exec("ALTER TABLE jobs ADD COLUMN expiration_reason TEXT NOT NULL DEFAULT '';");
+  }
+  if (!jobColumns.some((c) => c.name === 'url_checked_at')) {
+    db.exec("ALTER TABLE jobs ADD COLUMN url_checked_at TEXT NOT NULL DEFAULT '';");
   }
 
   seedDefaults(db);

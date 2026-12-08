@@ -21,7 +21,11 @@ const state = {
   loadSeq: 0,
   pageLimit: 60,
   autosaveTimer: null,
-  dragJobId: null
+  dragJobId: null,
+  heroJobs: [],
+  displayedHeroIds: [],
+  lastExpiryCheckAt: Date.now(),
+  heroSwapTimer: null
 };
 
 const VISA_STAGE_INFO = {
@@ -521,19 +525,87 @@ function animateCountUp(el, target, immediate = false) {
 }
 
 // ==========================================
-// HELPERS: AVATARS, DATES, BADGES, RINGS
+// HELPERS: AVATARS, DATES, EXPIRY, RINGS
 // ==========================================
 
-function formatRelativeDate(dateStr) {
-  if (!dateStr) return 'Recently posted';
+function isValidHttpUrl(raw) {
+  try {
+    const u = new URL(String(raw || '').trim());
+    return (u.protocol === 'http:' || u.protocol === 'https:') && Boolean(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function getJobAgeDaysClient(dateStr) {
+  if (!dateStr) return null;
   const d = new Date(dateStr);
-  if (Number.isNaN(d.getTime())) return 'Recently posted';
+  if (Number.isNaN(d.getTime())) return null;
+  const nowUtc = Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate());
+  const postUtc = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  return Math.max(0, Math.floor((nowUtc - postUtc) / 86400000));
+}
+
+function getDaysUntilClosingClient(closingDate) {
+  if (!closingDate) return null;
+  const d = new Date(`${String(closingDate).slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return null;
+  const now = new Date();
+  const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  return Math.floor((d.getTime() - todayUtc) / 86400000);
+}
+
+function isClosingSoon(job) {
+  if (job?.closing_soon) return true;
+  const days = getDaysUntilClosingClient(job?.closing_date);
+  return days !== null && days >= 0 && days <= 7;
+}
+
+function isClientJobExpired(job) {
+  if (!job || job.is_expired) return true;
+  const daysLeft = getDaysUntilClosingClient(job.closing_date);
+  if (daysLeft !== null && daysLeft < 0) return true;
+  const closedText = /\b(applications?\s+(are\s+)?(now\s+)?closed|no\s+longer\s+accepting\s+applications|position\s+(has\s+been\s+)?filled|role\s+is\s+closed|this\s+job\s+has\s+expired|vacancy\s+closed)\b|🔒/i;
+  if (closedText.test(`${job.title || ''} ${(job.description || '').slice(0, 800)}`)) return true;
+  if (!job.closing_date) {
+    const age = getJobAgeDaysClient(job.posted_at || job.fetched_at);
+    if (age !== null && age > 60) return true;
+  }
+  return false;
+}
+
+function formatRelativeDate(dateStr) {
+  if (!dateStr) return 'Recently';
+  const d = new Date(dateStr);
+  if (Number.isNaN(d.getTime())) return 'Recently';
   const diffDays = Math.floor((Date.now() - d.getTime()) / (1000 * 60 * 60 * 24));
   if (diffDays <= 0) return 'Today';
   if (diffDays === 1) return '1 day ago';
-  if (diffDays < 30) return `${diffDays} days ago`;
-  const months = Math.floor(diffDays / 30);
-  return months === 1 ? '1 month ago' : `${months} months ago`;
+  if (diffDays < 14) return `${diffDays} days ago`;
+  if (diffDays <= 60) {
+    const weeks = Math.round(diffDays / 7);
+    return weeks <= 1 ? '1 week ago' : `${weeks} weeks ago`;
+  }
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function extractCityLabel(location) {
+  const raw = String(location || 'UK').trim();
+  const firstPart = raw.split(/[/,(;]/)[0].trim();
+  return firstPart || raw;
+}
+
+function cleanPlainText(raw) {
+  return String(raw || '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 function isNewJob(dateStr) {
@@ -698,6 +770,7 @@ function jobCardHtml(job, index = 0) {
       <div class="badges">
         ${sponsorBadgeHtml(job.visa_signal)}
         ${isNewJob(job.posted_at) ? '<span class="badge badge-new">New</span>' : ''}
+        ${isClosingSoon(job) ? '<span class="badge badge-closing-soon">Closing soon</span>' : ''}
         ${job.closing_date ? `<span class="badge">Closes ${escapeHtml(job.closing_date)}</span>` : ''}
         ${extraMatched}
       </div>
@@ -786,9 +859,13 @@ function bindJobCardEvents(root) {
   root.querySelectorAll('.btn-apply-now').forEach((btn) => {
     btn.addEventListener('click', async (e) => {
       e.stopPropagation();
-      const job = state.jobs.find((j) => j.id === btn.dataset.jobId);
-      if (job?.apply_url && job.apply_url.startsWith('http')) {
-        window.open(job.apply_url, '_blank', 'noopener');
+      const job = state.jobs.find((j) => j.id === btn.dataset.jobId) || state.heroJobs.find((j) => j.id === btn.dataset.jobId);
+      if (job?.apply_url && isValidHttpUrl(job.apply_url)) {
+        window.open(job.apply_url, '_blank', 'noopener,noreferrer');
+      } else {
+        openDrawer(btn.dataset.jobId);
+        showToast('This link looks broken. View details.');
+        return;
       }
       btn.classList.remove('primary');
       btn.classList.add('success', 'applied-state');
@@ -797,6 +874,184 @@ function bindJobCardEvents(root) {
       await setJobStatus(btn.dataset.jobId, 'Applied', { toast: 'Marked as applied' });
     });
   });
+}
+
+// ==========================================
+// LIVE AUTOMATED HERO FLOATING JOB CARDS
+// ==========================================
+
+function selectHeroJobs(listJobs = [], serverHeroJobs = []) {
+  const merged = new Map();
+  [...serverHeroJobs, ...listJobs].forEach((j) => {
+    if (j && !merged.has(j.id)) merged.set(j.id, j);
+  });
+
+  const eligible = Array.from(merged.values())
+    .filter((j) => {
+      if (isClientJobExpired(j)) return false;
+      const age = getJobAgeDaysClient(j.posted_at || j.fetched_at);
+      if (age !== null && age > 60) return false;
+      return isValidHttpUrl(j.apply_url);
+    })
+    .map((j) => {
+      let rank = Number(j.match?.score || 0);
+      if (j.visa_signal === 'Likely Sponsors') rank += 18;
+      else if (j.visa_signal === 'Visa Friendly / Student OK') rank += 12;
+      else if (j.visa_signal === 'No Sponsorship') rank -= 30;
+      if (isClosingSoon(j)) rank += 20;
+      const age = getJobAgeDaysClient(j.posted_at || j.fetched_at);
+      if (age !== null && age < 4) rank += 14;
+      else if (age !== null && age < 14) rank += 6;
+      return { job: j, rank };
+    })
+    .sort((a, b) => b.rank - a.rank)
+    .map((x) => x.job);
+
+  const chosen = [];
+  const companies = new Set();
+  for (const job of eligible) {
+    const key = String(job.company || '').trim().toLowerCase();
+    if (!companies.has(key)) {
+      companies.add(key);
+      chosen.push(job);
+      if (chosen.length >= 4) break;
+    }
+  }
+  if (chosen.length < Math.min(3, eligible.length)) {
+    const seenIds = new Set(chosen.map((c) => c.id));
+    for (const job of eligible) {
+      if (seenIds.has(job.id)) continue;
+      chosen.push(job);
+      seenIds.add(job.id);
+      if (chosen.length >= Math.min(3, eligible.length)) break;
+    }
+  }
+  return chosen;
+}
+
+function shortSponsorText(visa) {
+  if (visa === 'Likely Sponsors') return 'Likely sponsors';
+  if (visa === 'Visa Friendly / Student OK') return 'Student OK';
+  if (visa === 'No Sponsorship') return 'No sponsor';
+  return 'Check visa';
+}
+
+function dotClassForVisa(visa) {
+  if (visa === 'Likely Sponsors') return 'mint';
+  if (visa === 'Visa Friendly / Student OK') return 'gold';
+  return 'indigo';
+}
+
+function renderHeroFloatingCards(heroJobs) {
+  const root = $('heroFloatingCards');
+  if (!root) return;
+  clearTimeout(state.heroSwapTimer);
+
+  const nextIds = heroJobs.map((j) => j.id);
+  const prevIds = state.displayedHeroIds || [];
+  const removedIds = prevIds.filter((id) => !nextIds.includes(id));
+
+  const drawCards = (animateIncoming = false) => {
+    const prevSet = new Set(prevIds);
+    if (!heroJobs.length) {
+      root.innerHTML = '';
+      state.displayedHeroIds = [];
+      return;
+    }
+
+    root.innerHTML = heroJobs
+      .map((job, idx) => {
+        const dotClass = dotClassForVisa(job.visa_signal);
+        const city = extractCityLabel(job.location);
+        const sponsor = shortSponsorText(job.visa_signal);
+        const salary = getSalaryLabel(job.salary);
+        const postedRel = formatRelativeDate(job.posted_at || job.fetched_at);
+        const closingSoon = isClosingSoon(job);
+        const enterCls = animateIncoming && !prevSet.has(job.id) ? ' fc-entering' : '';
+
+        return `
+          <div class="fc-slot fc-pos-${idx}${enterCls}" data-hero-id="${escapeHtml(job.id)}">
+            <a class="floating-card hero-job-link"
+               href="${escapeHtml(job.apply_url)}"
+               target="_blank"
+               rel="noopener noreferrer"
+               data-job-id="${escapeHtml(job.id)}"
+               aria-label="${escapeHtml(job.company)} — ${escapeHtml(job.title)} (${job.match?.score || 0}% match, opens application page)">
+              <div class="fc-head">
+                <div class="fc-title-group">
+                  <span class="fc-dot ${dotClass}" aria-hidden="true"></span>
+                  <div>
+                    <strong>${escapeHtml(job.company)} · ${escapeHtml(job.title)}</strong>
+                    <span>${escapeHtml(city)} · ${escapeHtml(sponsor)}${salary ? ` · ${escapeHtml(salary)}` : ''}</span>
+                  </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+                  <span class="fc-ring">${job.match?.score || 0}%</span>
+                  <span class="fc-ext" aria-hidden="true">↗</span>
+                </div>
+              </div>
+              <div class="fc-meta-row">
+                <span>Posted ${escapeHtml(postedRel)}</span>
+                ${closingSoon ? '<span class="fc-badge fc-urgent">Closing soon</span>' : ''}
+              </div>
+            </a>
+            <button type="button" class="fc-details-btn" data-hero-details="${escapeHtml(job.id)}" aria-label="View details for ${escapeHtml(job.title)}">Details</button>
+          </div>
+        `;
+      })
+      .join('');
+
+    state.displayedHeroIds = nextIds;
+
+    root.querySelectorAll('.hero-job-link').forEach((link) => {
+      link.addEventListener('click', async (e) => {
+        const jobId = link.dataset.jobId;
+        const job = heroJobs.find((j) => j.id === jobId);
+        if (!job || !isValidHttpUrl(job.apply_url)) {
+          e.preventDefault();
+          if (job) openDrawer(job.id);
+          showToast('This link looks broken. View details.');
+          return;
+        }
+        const existingApp = getAppForJob(job.id);
+        const nextStatus = existingApp && ['Assessment / OA', 'Interview', 'Offer'].includes(existingApp.status)
+          ? existingApp.status
+          : 'Applied';
+        launchConfetti();
+        await setJobStatus(job.id, nextStatus, { toast: `Marked as ${nextStatus} · Opened ${job.company}` });
+
+        // Asynchronous link health verify: if 404/410 detected, auto-remove & swap in next job
+        try {
+          const check = await api('/api/jobs/check-url', {
+            method: 'POST',
+            body: JSON.stringify({ job_id: job.id, url: job.apply_url })
+          });
+          if (check.expired) {
+            showToast(`${job.company} role closed — swapping in next live match.`);
+            await loadJobs(false);
+            await loadApplications();
+          }
+        } catch (_) {}
+      });
+    });
+
+    root.querySelectorAll('.fc-details-btn').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openDrawer(btn.dataset.heroDetails);
+      });
+    });
+  };
+
+  if (removedIds.length > 0 && !prefersReducedMotion()) {
+    removedIds.forEach((id) => {
+      root.querySelector(`.fc-slot[data-hero-id="${CSS.escape(id)}"]`)?.classList.add('fc-leaving');
+    });
+    state.heroSwapTimer = setTimeout(() => drawCards(true), 260);
+  } else {
+    drawCards(prevIds.length > 0);
+  }
 }
 
 function renderMapView(cityCounts) {
@@ -845,8 +1100,12 @@ function renderMapView(cityCounts) {
 }
 
 function renderJobsList(data) {
-  const { jobs, categoryCounts, stats, cityCounts } = data;
+  const rawJobs = Array.isArray(data.jobs) ? data.jobs : [];
+  const jobs = rawJobs.filter((j) => !isClientJobExpired(j));
+  const { categoryCounts, stats, cityCounts, heroJobs: serverHero } = data;
   state.jobs = jobs;
+  state.heroJobs = selectHeroJobs(jobs, Array.isArray(serverHero) ? serverHero : []);
+  renderHeroFloatingCards(state.heroJobs);
 
   $('countGraduate').textContent = categoryCounts?.graduate ?? 0;
   $('countSponsored').textContent = categoryCounts?.sponsored ?? 0;
@@ -1066,7 +1325,7 @@ function renderDrawerPipeline(jobId, activeStatus) {
 }
 
 function openDrawer(jobId) {
-  const job = state.jobs.find((j) => j.id === jobId);
+  const job = state.jobs.find((j) => j.id === jobId) || state.heroJobs.find((j) => j.id === jobId);
   if (!job) return;
   state.activeDrawerJobId = jobId;
 
@@ -1113,6 +1372,7 @@ function openDrawer(jobId) {
   const salary = getSalaryLabel(job.salary);
   $('drawerBadges').innerHTML = `
     ${sponsorBadgeHtml(job.visa_signal)}
+    ${isClosingSoon(job) ? '<span class="badge badge-closing-soon">Closing soon</span>' : ''}
     <span class="badge">${escapeHtml(job.role_category || 'General')}</span>
     ${salary ? `<span class="badge">${escapeHtml(salary)}</span>` : ''}
     ${job.closing_date ? `<span class="badge">Closes ${escapeHtml(job.closing_date)}</span>` : ''}
@@ -1131,7 +1391,7 @@ function openDrawer(jobId) {
     $('drawerSkillTip').classList.add('hidden');
   }
 
-  $('drawerDesc').textContent = job.description || 'Open the employer portal for full requirements.';
+  $('drawerDesc').textContent = cleanPlainText(job.description) || 'Open the employer portal for full requirements.';
   $('drawerTailorBtn').onclick = () => {
     closeDrawer();
     openStudio(job.id);
@@ -1289,7 +1549,7 @@ async function openStudio(jobId, regenerate = false) {
   $('studioBadges').innerHTML = `${sponsorBadgeHtml(pkg.job.visa_signal)} <span class="badge">${escapeHtml(pkg.job.role_category || 'General')}</span>`;
   $('studioApplyLink').href = pkg.job.apply_url || '#';
   $('studioAiStatus').textContent = `Package mode: ${pkg.aiStatus?.mode === 'llm' ? 'AI-Enhanced' : 'Smart Instant Tailoring'}`;
-  $('studioJobDesc').textContent = (pkg.job.description || 'Full job specification available via employer portal.').slice(0, 420);
+  $('studioJobDesc').textContent = (cleanPlainText(pkg.job.description) || 'Full job specification available via employer portal.').slice(0, 420);
 
   const matchedSkills = pkg.match?.matchedSkills || [];
   $('studioMatchedKeywords').innerHTML = matchedSkills.length
@@ -1469,7 +1729,7 @@ function renderTrackerTable(filteredApps) {
               <div class="company-avatar" style="width:36px;height:36px;border-radius:10px;font-size:0.8rem;background:${companyAvatarBg(app.company)};">${escapeHtml(companyInitials(app.company))}</div>
               <div>
                 <a href="#" class="open-studio-link" data-job-id="${escapeHtml(app.job_id)}" style="font-weight:700;color:var(--text);text-decoration:none;">${escapeHtml(app.title)}</a>
-                <div class="muted small">${escapeHtml(app.company)} · ${escapeHtml(app.location || 'UK')}</div>
+                <div class="muted small">${escapeHtml(app.company)} · ${escapeHtml(app.location || 'UK')}${app.job_is_expired ? ' <span class="badge badge-closed" title="' + escapeHtml(app.job_expiration_reason || 'Role closed or expired') + '">Closed</span>' : ''}</div>
               </div>
             </div>
           </td>
@@ -1606,9 +1866,10 @@ function renderTrackerBoard(apps) {
                   <strong style="font-size:0.84rem;line-height:1.25;">${escapeHtml(a.title)}</strong>
                 </div>
                 <div class="muted small">${escapeHtml(a.company)}</div>
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:4px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:4px;flex-wrap:wrap;">
                   <span class="muted small">${escapeHtml(formatRelativeDate(a.updated_at))}</span>
-                  ${followUp ? '<span class="badge badge-followup">Follow up</span>' : ''}
+                  ${a.job_is_expired ? '<span class="badge badge-closed">Closed</span>' : ''}
+                  ${!a.job_is_expired && followUp ? '<span class="badge badge-followup">Follow up</span>' : ''}
                 </div>
               </div>
             `;
@@ -2309,6 +2570,37 @@ function wireEvents() {
   });
 }
 
+async function checkExpiryAndRefresh({ forceServer = true } = {}) {
+  state.lastExpiryCheckAt = Date.now();
+  // Immediate local expiry sweep so expired hero cards fade & swap right away
+  if (state.jobs.some((j) => isClientJobExpired(j)) || state.heroJobs.some((j) => isClientJobExpired(j))) {
+    state.jobs = state.jobs.filter((j) => !isClientJobExpired(j));
+    state.heroJobs = selectHeroJobs(state.jobs, state.heroJobs.filter((j) => !isClientJobExpired(j)));
+    renderHeroFloatingCards(state.heroJobs);
+  }
+  if (forceServer) {
+    try {
+      await Promise.all([loadJobs(false), loadApplications()]);
+    } catch (_) {}
+  }
+}
+
+function initAutoExpiryRefresh() {
+  const FIVE_MINUTES_MS = 5 * 60 * 1000;
+  setInterval(() => {
+    if (document.visibilityState === 'visible') {
+      checkExpiryAndRefresh({ forceServer: true });
+    }
+  }, FIVE_MINUTES_MS);
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      const elapsed = Date.now() - (state.lastExpiryCheckAt || 0);
+      checkExpiryAndRefresh({ forceServer: elapsed > 5000 });
+    }
+  });
+}
+
 (async function init() {
   initTheme();
   upgradeAllSelects();
@@ -2324,4 +2616,5 @@ function wireEvents() {
 
   await Promise.all([loadProfile(), loadApplications()]);
   await loadJobs(true);
+  initAutoExpiryRefresh();
 })();

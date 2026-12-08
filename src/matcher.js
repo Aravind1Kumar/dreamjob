@@ -278,39 +278,76 @@ export function getJobAgeDays(postedAt = '', referenceDate = new Date()) {
 }
 
 /**
- * Determine whether a job's application date has expired, been marked closed, or is older than 90 days.
+ * Compute days until a closing_date (YYYY-MM-DD), or null if not set/unparseable.
  */
-export function evaluateJobExpiration({ title = '', description = '', closingDate = '', postedAt = '' }, referenceDate = new Date()) {
+export function getDaysUntilClosing(closingDate = '', referenceDate = new Date()) {
+  const iso = parseDateToIso(closingDate);
+  if (!iso) return null;
+  const dt = new Date(`${iso}T00:00:00Z`);
+  if (Number.isNaN(dt.getTime())) return null;
+  const refUtc = Date.UTC(referenceDate.getUTCFullYear(), referenceDate.getUTCMonth(), referenceDate.getUTCDate());
+  const closeUtc = Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth(), dt.getUTCDate());
+  return Math.floor((closeUtc - refUtc) / 86400000);
+}
+
+/**
+ * Determine whether a job's application date has expired, been marked closed,
+ * returned 404/410, or has no deadline and was posted more than 60 days ago.
+ */
+export function evaluateJobExpiration(
+  { title = '', description = '', closingDate = '', postedAt = '', isExpired = false, expirationReason = '' },
+  referenceDate = new Date()
+) {
   const todayIso = referenceDate.toISOString().slice(0, 10);
   const resolvedClosingDate = extractClosingDate(`${title}\n${description}`, closingDate);
+  const daysUntilClosing = getDaysUntilClosing(resolvedClosingDate, referenceDate);
+  const closingSoon = daysUntilClosing !== null && daysUntilClosing >= 0 && daysUntilClosing <= 7;
+
+  if (isExpired) {
+    return {
+      closing_date: resolvedClosingDate,
+      closing_soon: false,
+      days_until_closing: daysUntilClosing,
+      is_expired: true,
+      reason: expirationReason || 'Listing expired or application link returned 404/410.'
+    };
+  }
 
   if (CLOSED_TEXT_PATTERN.test(`${title} ${description.slice(0, 1200)}`)) {
     return {
       closing_date: resolvedClosingDate,
+      closing_soon: false,
+      days_until_closing: daysUntilClosing,
       is_expired: true,
-      reason: 'Posting indicates applications are closed.'
+      reason: 'Posting indicates applications are closed or filled.'
     };
   }
 
   if (resolvedClosingDate && resolvedClosingDate < todayIso) {
     return {
       closing_date: resolvedClosingDate,
+      closing_soon: false,
+      days_until_closing: daysUntilClosing,
       is_expired: true,
       reason: `Application deadline (${resolvedClosingDate}) has passed.`
     };
   }
 
   const ageDays = getJobAgeDays(postedAt, referenceDate);
-  if (ageDays !== null && ageDays > 90) {
+  if (!resolvedClosingDate && ageDays !== null && ageDays > 60) {
     return {
       closing_date: resolvedClosingDate,
+      closing_soon: false,
+      days_until_closing: daysUntilClosing,
       is_expired: true,
-      reason: `Posting is ${ageDays} days old (older than 90 days).`
+      reason: `Posting has no deadline and is ${ageDays} days old (older than 60 days).`
     };
   }
 
   return {
     closing_date: resolvedClosingDate,
+    closing_soon: closingSoon,
+    days_until_closing: daysUntilClosing,
     is_expired: false,
     reason: ''
   };
