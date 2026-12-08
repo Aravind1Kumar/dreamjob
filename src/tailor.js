@@ -8,6 +8,18 @@ function escapeHtml(str = '') {
     .replace(/"/g, '&quot;');
 }
 
+function highlightKeywords(text = '', keywords = []) {
+  let html = escapeHtml(text);
+  for (const kw of keywords) {
+    const clean = String(kw || '').trim();
+    if (!clean) continue;
+    const escaped = escapeHtml(clean).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const rx = new RegExp(`(^|[^a-z0-9])(${escaped})(?=[^a-z0-9]|$)`, 'gi');
+    html = html.replace(rx, '$1<mark class="kw-hit">$2</mark>');
+  }
+  return html;
+}
+
 function prioritizeSkills(skills = [], matchedSkills = []) {
   const matchedSet = new Set(matchedSkills.map((s) => s.toLowerCase()));
   const prioritized = skills.filter((s) => matchedSet.has(s.toLowerCase()));
@@ -60,7 +72,7 @@ export function buildTailoredCvHtml(profile, job, customSummary = '') {
           <span>${escapeHtml(ex.company)}${ex.location ? ` · ${escapeHtml(ex.location)}` : ''}</span>
         </div>
         <ul>
-          ${(ex.bullets || []).map((b) => `<li>${escapeHtml(b)}</li>`).join('')}
+          ${(ex.bullets || []).map((b) => `<li>${highlightKeywords(b, match.matchedSkills)}</li>`).join('')}
         </ul>
       </div>`
     )
@@ -72,10 +84,10 @@ export function buildTailoredCvHtml(profile, job, customSummary = '') {
       <div class="cv-item">
         <div class="cv-row">
           <strong>${escapeHtml(pr.name)}</strong>
-          <span>${escapeHtml(pr.tech || '')}</span>
+          <span>${highlightKeywords(pr.tech || '', match.matchedSkills)}</span>
         </div>
         <ul>
-          ${(pr.bullets || []).map((b) => `<li>${escapeHtml(b)}</li>`).join('')}
+          ${(pr.bullets || []).map((b) => `<li>${highlightKeywords(b, match.matchedSkills)}</li>`).join('')}
         </ul>
       </div>`
     )
@@ -120,16 +132,18 @@ export function buildTailoredCvHtml(profile, job, customSummary = '') {
   li { margin-bottom: 2px; }
   .skills-line { font-size: 9.8pt; line-height: 1.45; }
   .summary { margin: 4px 0 6px; font-size: 9.8pt; }
+  mark.kw-hit { background: #fef3c7; color: #141a33; padding: 0 3px; border-radius: 3px; font-weight: 600; }
+  @media print { mark.kw-hit { background: transparent; color: inherit; padding: 0; font-weight: inherit; } }
 </style>
 </head>
 <body>
   <header>
-    <h1>${escapeHtml(profile.full_name || 'Candidate Name')}</h1>
+    <h1>${escapeHtml(profile.full_name || 'Aarav Sharma')}</h1>
     <div class="headline">${escapeHtml(profile.headline || job.title)}</div>
     <div class="contacts">${contacts.map(escapeHtml).join(' · ')}</div>
   </header>
 
-  ${summaryText ? `<section><h2>Profile</h2><p class="summary">${escapeHtml(summaryText)}</p></section>` : ''}
+  ${summaryText ? `<section><h2>Profile</h2><p class="summary">${highlightKeywords(summaryText, match.matchedSkills)}</p></section>` : ''}
 
   ${eduHtml ? `<section><h2>Education</h2>${eduHtml}</section>` : ''}
 
@@ -137,7 +151,7 @@ export function buildTailoredCvHtml(profile, job, customSummary = '') {
 
   ${projHtml ? `<section><h2>Selected Projects</h2>${projHtml}</section>` : ''}
 
-  ${orderedSkills.length ? `<section><h2>Technical & Core Skills</h2><div class="skills-line">${orderedSkills.map(escapeHtml).join(' · ')}</div></section>` : ''}
+  ${orderedSkills.length ? `<section><h2>Technical & Core Skills</h2><div class="skills-line">${orderedSkills.map((s) => highlightKeywords(s, match.matchedSkills)).join(' · ')}</div></section>` : ''}
 </body>
 </html>`;
 }

@@ -230,3 +230,40 @@ test('expired application dates are rejected before adding to jobs section', asy
   assert.equal(validJob.closing_date, '2027-02-20');
   assert.equal(validJob.is_expired, false);
 });
+
+test('CV upload parser extracts email, links, and skills, and prepare highlights matched keywords', async () => {
+  const sampleCv = [
+    'Priya Patel',
+    'priya.patel@cam.ac.uk | +44 7700 900999',
+    'https://github.com/priya-patel',
+    'Skills: Python, TypeScript, React, SQL, Docker, PyTorch'
+  ].join('\n');
+
+  const parseRes = await fetch(`${baseUrl}/api/profile/parse-cv`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      fileName: 'cv.txt',
+      base64Data: Buffer.from(sampleCv, 'utf8').toString('base64')
+    })
+  });
+  assert.equal(parseRes.status, 200);
+  const parsed = await parseRes.json();
+  assert.equal(parsed.email, 'priya.patel@cam.ac.uk');
+  assert.ok(parsed.skills.includes('Python'));
+  assert.ok(parsed.skills.includes('TypeScript'));
+
+  const jobsRes = await fetch(`${baseUrl}/api/jobs?section=all`);
+  const jobsData = await jobsRes.json();
+  const targetJob = jobsData.jobs.find((j) => (j.match?.matchedSkills || []).length > 0) || jobsData.jobs[0];
+  assert.ok(targetJob);
+
+  const prepRes = await fetch(`${baseUrl}/api/applications/prepare`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ job_id: targetJob.id, use_ai: false })
+  });
+  assert.equal(prepRes.status, 200);
+  const pkg = await prepRes.json();
+  assert.ok(pkg.application.tailored_cv_html.includes('<mark class="kw-hit">'));
+});

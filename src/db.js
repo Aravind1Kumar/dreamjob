@@ -165,9 +165,9 @@ function seedDefaults(db) {
         visa_status, work_auth_json, preferences_json
       ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
-      'Your Name',
-      'you@example.com',
-      '+44 7700 900000',
+      'Aarav Sharma',
+      'aarav.sharma@university.ac.uk',
+      '+44 7700 900123',
       'London, UK',
       'Final-Year STEM Candidate | Software, Data/ML, Quant & Product',
       'Analytical problem solver building production software, data pipelines, and user-focused products.',

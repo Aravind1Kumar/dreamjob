@@ -6,6 +6,7 @@ import { initDb, getProfile, updateProfile, getSettings, updateSettings } from '
 import { scoreJob, inferInternshipType, evaluateJobExpiration, parseDateToIso } from './src/matcher.js';
 import { syncLiveSources, insertCustomJob, getSeedFallbackJobs } from './src/sources.js';
 import { buildApplicationPackage } from './src/tailor.js';
+import { parseCvContent } from './src/cvParser.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -103,6 +104,16 @@ export function createAppServer({ dbPath, port = Number(process.env.PORT) || 345
       if (pathname === '/api/profile' && req.method === 'PUT') {
         const body = await readBody(req);
         return sendJson(res, 200, updateProfile(db, body));
+      }
+
+      if (pathname === '/api/profile/parse-cv' && req.method === 'POST') {
+        const body = await readBody(req);
+        const parsed = parseCvContent({
+          fileName: body.fileName || '',
+          base64Data: body.base64Data || '',
+          text: body.text || ''
+        });
+        return sendJson(res, 200, parsed);
       }
 
       if (pathname === '/api/settings' && req.method === 'GET') {
