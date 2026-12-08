@@ -1,6 +1,6 @@
-# RoleRadar — Universal Job Discovery & Application Studio
+# DreamJob — UK & Global Visa-Aware Job Discovery & Application Studio
 
-RoleRadar is a zero-dependency Node.js web application (using Node 24's built-in `node:sqlite`, `fetch`, and `http` server) that discovers open roles across **any discipline, role level, visa type, and location**, scores them against your profile, and gives you an end-to-end **Application Studio + Pipeline Tracker**.
+DreamJob is a zero-dependency Node.js web application (using Node 24's built-in `node:sqlite`, `fetch`, and `http` server) that discovers open roles across **any discipline, role level, visa type, and location**, scores them against your profile, and gives you an end-to-end **Application Studio + Pipeline Tracker**.
 
 ## Features
 - **Unrestricted Multi-Filter Role Discovery:** Filter by any free-text role/keyword, discipline/category (Software, Quant/FinTech, Data/AI/ML, Product Management, Tech Consulting, Cloud/Security, Design, Finance, Operations, or General), experience level (Internship, Industrial Placement, Graduate Scheme, Junior, Mid, Senior), visa sponsorship signal, location, work mode (Remote/Hybrid/On-site), and excluded keywords.

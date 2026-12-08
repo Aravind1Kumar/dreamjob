@@ -2,6 +2,7 @@ const state = {
   section: 'graduate', // 'graduate' | 'sponsored' | 'internships' | 'all'
   viewMode: 'list', // 'list' | 'map'
   mapCity: '',
+  visaStage: 'student',
   jobs: [],
   applications: [],
   profile: null,
@@ -13,6 +14,39 @@ const state = {
   batchIndex: 0,
   qaJob: null,
   qaCvHtml: ''
+};
+
+const VISA_STAGE_INFO = {
+  student: {
+    badge: 'Stage 1 · Current Study',
+    title: 'UK Student Visa',
+    desc: 'Permits full-time summer internships (during official university holidays) and assessed industrial placements without separate employer sponsorship.',
+    cta: 'Show Internships',
+    action: () => {
+      setVisaValue('Student / Intern Friendly', 'Student / Intern Friendly');
+      setActiveSection('internships');
+    }
+  },
+  graduate: {
+    badge: 'Stage 2 · Post-Study Bridge',
+    title: 'Graduate Route Visa',
+    desc: 'Gives eligible UK graduates 2 years (3 for PhD) of unrestricted work authorization—ideal for building UK experience while transitioning to a sponsored role.',
+    cta: 'Show Graduate Roles',
+    action: () => {
+      setVisaValue('Any', 'Any Visa');
+      setActiveSection('graduate');
+    }
+  },
+  skilled: {
+    badge: 'Stage 3 · Long-Term Sponsorship',
+    title: 'Skilled Worker Visa',
+    desc: 'Long-term employer-sponsored visa. Recent graduates under 26 or switching from Student/Graduate visas qualify for the UK new-entrant salary floor (£33,400+ or 70% going rate).',
+    cta: 'Show Sponsored Jobs',
+    action: () => {
+      setVisaValue('Skilled Worker / Work Visa', 'Skilled Worker / Work Visa');
+      setActiveSection('sponsored');
+    }
+  }
 };
 
 const UK_MAP_PINS = [
@@ -51,6 +85,16 @@ function escapeHtml(s = '') {
 function switchTab(tabName) {
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tabName));
   document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === `tab-${tabName}`));
+}
+
+function setVisaValue(value, label) {
+  $('fVisa').value = value;
+  $('visaTriggerText').textContent = label || value;
+  document.querySelectorAll('#visaMenu .cs-option').forEach((opt) => {
+    const isSel = opt.dataset.value === value;
+    opt.classList.toggle('selected', isSel);
+    opt.setAttribute('aria-selected', isSel ? 'true' : 'false');
+  });
 }
 
 function animateCountUp(el, target) {
@@ -100,7 +144,7 @@ function renderSkeletons(containerId, count = 6) {
 function getInitials(company = '') {
   const words = company.trim().split(/\s+/).filter(Boolean);
   if (words.length >= 2) return `${words[0][0]}${words[1][0]}`.toUpperCase();
-  return (company.slice(0, 2) || 'CO').toUpperCase();
+  return (company.slice(0, 2) || 'DJ').toUpperCase();
 }
 
 function getAvatarGradient(company = '') {
@@ -108,8 +152,8 @@ function getAvatarGradient(company = '') {
     'linear-gradient(135deg, #6366f1, #3b82f6)',
     'linear-gradient(135deg, #8b5cf6, #6366f1)',
     'linear-gradient(135deg, #0ea5e9, #6366f1)',
-    'linear-gradient(135deg, #10b981, #0ea5e9)',
-    'linear-gradient(135deg, #f59e0b, #ef4444)'
+    'linear-gradient(135deg, #f5b84b, #6366f1)',
+    'linear-gradient(135deg, #10b981, #0ea5e9)'
   ];
   let hash = 0;
   for (let i = 0; i < company.length; i++) hash = (hash * 31 + company.charCodeAt(i)) | 0;
@@ -120,7 +164,7 @@ function renderScoreRing(score = 50) {
   const r = 18;
   const c = 2 * Math.PI * r;
   const offset = c - (Math.max(0, Math.min(100, score)) / 100) * c;
-  const color = score >= 70 ? '#34d399' : score >= 50 ? '#fbbf24' : '#f87171';
+  const color = score >= 70 ? '#F5B84B' : score >= 50 ? '#818cf8' : '#f87171';
   return `
     <div class="score-ring" title="Profile Match Score: ${score}%">
       <svg viewBox="0 0 46 46">
@@ -259,7 +303,7 @@ function renderJobCardsHtml(jobs, emptyMessage) {
             <span>${salaryText}</span>
             <span>·</span>
             <span>${postedText}</span>
-            ${j.application_status ? `<span>· <strong style="color:#34d399;">${isApplied ? 'Applied ✓' : escapeHtml(j.application_status)}</strong></span>` : ''}
+            ${j.application_status ? `<span>· <strong style="color:#F5B84B;">${isApplied ? 'Applied ✓' : escapeHtml(j.application_status)}</strong></span>` : ''}
           </div>
         </div>
 
@@ -309,7 +353,34 @@ function renderMapJobs() {
   );
 }
 
-// --- 5. RIGHT-SIDE PREVIEW DRAWER ---
+// --- VISA JOURNEY STEPPER & POPOVER ---
+function setVisaJourneyStage(stage, openPopover = false) {
+  state.visaStage = stage;
+  const order = ['student', 'graduate', 'skilled'];
+  const idx = order.indexOf(stage);
+  document.querySelectorAll('#visaJourney .vj-step').forEach((btn, i) => {
+    btn.classList.toggle('completed', i < idx);
+    btn.classList.toggle('active', i === idx);
+    btn.setAttribute('aria-expanded', openPopover && i === idx ? 'true' : 'false');
+  });
+
+  if (openPopover) {
+    const info = VISA_STAGE_INFO[stage];
+    if (!info) return;
+    $('vpBadge').textContent = info.badge;
+    $('vpTitle').textContent = info.title;
+    $('vpDesc').textContent = info.desc;
+    $('vpFilterBtn').textContent = info.cta;
+    $('visaPopover').classList.remove('hidden');
+  }
+}
+
+function closeVisaPopover() {
+  $('visaPopover').classList.add('hidden');
+  document.querySelectorAll('#visaJourney .vj-step').forEach((b) => b.setAttribute('aria-expanded', 'false'));
+}
+
+// --- RIGHT-SIDE PREVIEW DRAWER ---
 function openJobDrawer(jobId) {
   const job = state.jobs.find((j) => j.id === jobId);
   if (!job) return;
@@ -654,7 +725,10 @@ async function loadProfileAndSettings() {
   $('pExperienceJson').value = JSON.stringify(p.experience || [], null, 2);
   $('pProjectsJson').value = JSON.stringify(p.projects || [], null, 2);
 
-  syncVisaJourneyHeader(p.visa_status);
+  let initialStage = 'student';
+  if (/graduate route/i.test(p.visa_status || '')) initialStage = 'graduate';
+  else if (/skilled worker|h-?1b|right to work/i.test(p.visa_status || '')) initialStage = 'skilled';
+  setVisaJourneyStage(initialStage, false);
 
   const s = await api('/api/settings');
   $('sAiProvider').value = s.ai_provider || 'none';
@@ -666,19 +740,6 @@ async function loadProfileAndSettings() {
   $('sReedBadge').textContent = s.reed_api_key_set ? '(Saved)' : '';
 
   await loadBoards();
-}
-
-function syncVisaJourneyHeader(visaStatus = '') {
-  const steps = [...document.querySelectorAll('#visaJourney .vj-step')];
-  let activeStage = 'student';
-  if (/graduate route/i.test(visaStatus)) activeStage = 'graduate';
-  else if (/skilled worker|h-?1b|right to work/i.test(visaStatus)) activeStage = 'skilled';
-  const order = ['student', 'graduate', 'skilled'];
-  const idx = order.indexOf(activeStage);
-  steps.forEach((btn, i) => {
-    btn.classList.toggle('completed', i < idx);
-    btn.classList.toggle('active', i === idx);
-  });
 }
 
 async function saveProfile() {
@@ -713,7 +774,10 @@ async function saveProfile() {
         projects
       })
     });
-    syncVisaJourneyHeader($('pVisaStatus').value);
+    let nextStage = 'student';
+    if (/graduate route/i.test($('pVisaStatus').value)) nextStage = 'graduate';
+    else if (/skilled worker|h-?1b|right to work/i.test($('pVisaStatus').value)) nextStage = 'skilled';
+    setVisaJourneyStage(nextStage, false);
     msg.classList.remove('hidden');
     msg.textContent = 'Profile saved!';
     await loadJobs(false);
@@ -783,7 +847,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab))
   );
 
-  // Hero video graceful fallback + hover video wiring on category cards
+  // Hero video fallback + category hover videos
   const hv = $('heroVideo');
   hv?.addEventListener('error', () => { hv.style.display = 'none'; });
 
@@ -802,31 +866,57 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
-  // Visa Journey Header Stepper
+  // Custom Visa Dropdown
+  const visaMenu = $('visaMenu');
+  const visaTrigger = $('visaTrigger');
+  visaTrigger.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const open = visaMenu.classList.toggle('hidden');
+    visaTrigger.setAttribute('aria-expanded', open ? 'false' : 'true');
+  });
+  visaMenu.addEventListener('click', (e) => {
+    const opt = e.target.closest('.cs-option');
+    if (!opt) return;
+    setVisaValue(opt.dataset.value, opt.textContent.trim());
+    visaMenu.classList.add('hidden');
+    visaTrigger.setAttribute('aria-expanded', 'false');
+    loadJobs();
+  });
+
+  // Visa Journey Stepper + Popover
   document.querySelectorAll('#visaJourney .vj-step').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
       const stage = btn.dataset.stage;
-      document.querySelectorAll('#visaJourney .vj-step').forEach((b) => {
-        b.classList.remove('active', 'completed');
-      });
-      const order = ['student', 'graduate', 'skilled'];
-      const idx = order.indexOf(stage);
-      document.querySelectorAll('#visaJourney .vj-step').forEach((b, i) => {
-        if (i < idx) b.classList.add('completed');
-        if (i === idx) b.classList.add('active');
-      });
-      if (stage === 'student') {
-        $('fVisa').value = 'Student / Intern Friendly';
-        setActiveSection('internships');
-      } else if (stage === 'graduate') {
-        $('fVisa').value = 'Any';
-        setActiveSection('graduate');
-      } else {
-        $('fVisa').value = 'Skilled Worker / Work Visa';
-        setActiveSection('sponsored');
-      }
-      switchTab('discover');
+      const alreadyOpen = !$('visaPopover').classList.contains('hidden') && state.visaStage === stage;
+      if (alreadyOpen) closeVisaPopover();
+      else setVisaJourneyStage(stage, true);
     });
+  });
+  $('vpClose').addEventListener('click', closeVisaPopover);
+  $('vpFilterBtn').addEventListener('click', () => {
+    const info = VISA_STAGE_INFO[state.visaStage];
+    closeVisaPopover();
+    switchTab('discover');
+    info?.action();
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('#visaDropdown')) {
+      visaMenu.classList.add('hidden');
+      visaTrigger.setAttribute('aria-expanded', 'false');
+    }
+    if (!e.target.closest('.visa-journey-wrap')) {
+      closeVisaPopover();
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      visaMenu.classList.add('hidden');
+      visaTrigger.setAttribute('aria-expanded', 'false');
+      closeVisaPopover();
+      closeJobDrawer();
+    }
   });
 
   $('categoryCards').addEventListener('click', (e) => {
@@ -861,13 +951,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('btnApplyFilters').addEventListener('click', () => loadJobs());
   $('fQuery').addEventListener('keydown', (e) => e.key === 'Enter' && loadJobs());
   $('fLocation').addEventListener('keydown', (e) => e.key === 'Enter' && loadJobs());
-  $('fVisa').addEventListener('change', () => loadJobs());
 
   $('btnResetFilters').addEventListener('click', () => {
     $('fQuery').value = '';
     $('fCategory').value = 'All';
     $('fLevel').value = 'All';
-    $('fVisa').value = 'Any';
+    setVisaValue('Any', 'Any Visa');
     $('fLocation').value = '';
     $('fWorkMode').value = 'All';
     $('fExclude').value = '';
@@ -882,7 +971,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('internshipsContainer').addEventListener('click', handleJobCardAction);
   $('mapJobsList').addEventListener('click', handleJobCardAction);
 
-  // Drawer actions
   $('btnCloseDrawer').addEventListener('click', closeJobDrawer);
   $('drawerBackdrop').addEventListener('click', closeJobDrawer);
   $('drawerApplyBtn').addEventListener('click', () => {

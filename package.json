@@ -1,7 +1,7 @@
 {
-  "name": "role-radar",
+  "name": "dreamjob",
   "version": "1.0.0",
-  "description": "Universal job discovery, visa-aware filtering, CV tailoring, and application tracking studio",
+  "description": "DreamJob — UK & global visa-aware job discovery, CV tailoring, and application studio",
   "main": "server.js",
   "type": "module",
   "scripts": {

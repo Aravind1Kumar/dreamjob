@@ -414,7 +414,7 @@ export function createAppServer({ dbPath, port = Number(process.env.PORT) || 345
         ];
         res.writeHead(200, {
           'Content-Type': 'text/csv; charset=utf-8',
-          'Content-Disposition': 'attachment; filename="roleradar-applications.csv"'
+          'Content-Disposition': 'attachment; filename="dreamjob-applications.csv"'
         });
         return res.end(csvLines.join('\n'));
       }
@@ -454,6 +454,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const port = Number(process.env.PORT) || 3456;
   const app = createAppServer({ port });
   app.start().then(() => {
-    console.log(`RoleRadar running at http://127.0.0.1:${port}`);
+    console.log(`DreamJob running at http://127.0.0.1:${port}`);
   });
 }

@@ -3,8 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RoleRadar — Graduate Roles, Sponsored Jobs &amp; Internships</title>
-  <link rel="icon" type="image/jpeg" href="/assets/brand-icon.jpg" />
+  <meta name="application-name" content="DreamJob" />
+  <meta name="description" content="DreamJob — Visa-sponsored roles, graduate schemes and internships in the UK, matched to your CV." />
+  <meta name="theme-color" content="#070b14" />
+  <meta property="og:title" content="DreamJob — Find the UK job you've been dreaming of." />
+  <meta property="og:description" content="Visa-sponsored roles, graduate schemes and internships, matched to your CV." />
+  <meta property="og:type" content="website" />
+  <title>DreamJob — Graduate Roles, Sponsored Jobs &amp; Internships</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700;800&display=swap" rel="stylesheet" />
@@ -16,10 +22,10 @@
 
   <header class="topbar">
     <div class="brand">
-      <img src="/assets/brand-icon.jpg" alt="RoleRadar" class="brand-emblem" />
+      <img src="/assets/favicon.svg" alt="DreamJob Logo" class="brand-emblem" />
       <div>
-        <h1>RoleRadar</h1>
-        <span class="subtitle">UK &amp; Global Early Careers</span>
+        <h1>DreamJob</h1>
+        <span class="subtitle">UK Visa-Aware Career Radar</span>
       </div>
     </div>
 
@@ -30,28 +36,42 @@
       <button class="tab" data-tab="profile">My CV &amp; Profile</button>
     </nav>
 
-    <!-- 6. VISA JOURNEY PROGRESS INDICATOR -->
-    <div class="visa-journey" id="visaJourney" aria-label="Visa Journey Progress">
-      <button type="button" class="vj-step active" data-stage="student" title="Student Visa: Summer & placement internships permitted during vacations/term placements">
-        <span class="vj-dot"></span>
-        <span>Student</span>
-      </button>
-      <span class="vj-arrow" aria-hidden="true">→</span>
-      <button type="button" class="vj-step" data-stage="graduate" title="Graduate Route: 2-year post-study work flexibility after UK graduation">
-        <span class="vj-dot"></span>
-        <span>Graduate Route</span>
-      </button>
-      <span class="vj-arrow" aria-hidden="true">→</span>
-      <button type="button" class="vj-step" data-stage="skilled" title="Skilled Worker Visa: Long-term employer sponsorship">
-        <span class="vj-dot"></span>
-        <span>Skilled Worker</span>
-      </button>
+    <!-- 3. VISA JOURNEY STEPPER + POPOVER -->
+    <div class="visa-journey-wrap">
+      <div class="visa-journey" id="visaJourney" aria-label="Visa Journey Stepper">
+        <button type="button" class="vj-step active" data-stage="student" aria-expanded="false">
+          <span class="vj-indicator"><span class="vj-tick">✓</span></span>
+          <span>Student</span>
+        </button>
+        <span class="vj-line" aria-hidden="true"></span>
+        <button type="button" class="vj-step" data-stage="graduate" aria-expanded="false">
+          <span class="vj-indicator"><span class="vj-tick">✓</span></span>
+          <span>Graduate Route</span>
+        </button>
+        <span class="vj-line" aria-hidden="true"></span>
+        <button type="button" class="vj-step" data-stage="skilled" aria-expanded="false">
+          <span class="vj-indicator"><span class="vj-tick">✓</span></span>
+          <span>Skilled Worker</span>
+        </button>
+      </div>
+
+      <div id="visaPopover" class="visa-popover hidden" role="dialog" aria-label="Visa stage details">
+        <div class="vp-head">
+          <span class="vp-badge" id="vpBadge">Stage</span>
+          <button type="button" class="btn ghost small" id="vpClose" aria-label="Close popover">✕</button>
+        </div>
+        <h4 id="vpTitle">Student Visa</h4>
+        <p id="vpDesc" class="muted small"></p>
+        <div class="vp-actions">
+          <button type="button" class="btn primary small" id="vpFilterBtn">Filter Matching Roles</button>
+        </div>
+      </div>
     </div>
   </header>
 
   <!-- TAB 1: BROWSE JOBS -->
   <section id="tab-discover" class="tab-panel active">
-    <!-- 1. FULL-WIDTH HERO WITH VIDEO, SEARCH BAR & COUNT-UP STATS -->
+    <!-- 1 & 2. TIGHT FULL-WIDTH HERO WITH VIDEO, LEFT GRADIENT & SEARCH BAR -->
     <div class="hero-full">
       <video class="hero-video" autoplay loop muted playsinline poster="/assets/hero-bg.jpg" id="heroVideo">
         <source src="/assets/hero.mp4" type="video/mp4" />
@@ -63,59 +83,93 @@
       <div class="hero-container">
         <div class="hero-badge">
           <span class="pulse-dot"></span>
-          <span>Live 2027 Career &amp; Sponsorship Radar</span>
+          <span>Live 2027 UK Jobs for International Students</span>
         </div>
-        <h2 class="hero-headline">Find Your Next UK Role.<br />Track Every Visa Path.</h2>
+        <h2 class="hero-headline">Find the UK job you've been dreaming of.</h2>
         <p class="hero-sub">
-          Explore Graduate Roles, Visa-Sponsored Openings, and Summer or Industrial Internships — tailored to your CV and sponsorship goals.
+          Visa-sponsored roles, graduate schemes and internships, matched to your CV.
         </p>
 
-        <!-- PROMINENT SEARCH BAR INSIDE HERO -->
+        <!-- 5. PROMINENT SEARCH BAR WITH CUSTOM VISA DROPDOWN & ALIGNED LABELS -->
         <div class="hero-search-bar">
           <div class="hs-field">
             <label for="fQuery">Role or Skill</label>
             <input id="fQuery" type="text" placeholder="Software, Quant, Product, Data..." />
           </div>
+
           <div class="hs-field">
             <label for="fLocation">Location</label>
             <input id="fLocation" type="text" placeholder="London, Manchester, Remote..." />
           </div>
+
           <div class="hs-field">
-            <label for="fVisa">Visa Type</label>
-            <select id="fVisa">
-              <option value="Any">Any Visa</option>
-              <option value="Likely Sponsors">Visa Sponsored</option>
-              <option value="Skilled Worker / Work Visa">Skilled Worker / Work Visa</option>
-              <option value="Student / Intern Friendly">Student / Intern Friendly</option>
-              <option value="Exclude No Sponsorship">Hide No-Sponsorship</option>
-            </select>
+            <label id="visaLabel">Visa Type</label>
+            <input type="hidden" id="fVisa" value="Any" />
+            <div class="custom-select" id="visaDropdown">
+              <button type="button" class="cs-trigger" id="visaTrigger" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="visaLabel visaTriggerText">
+                <span id="visaTriggerText">Any Visa</span>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9"/>
+                </svg>
+              </button>
+              <ul class="cs-menu hidden" id="visaMenu" role="listbox">
+                <li role="option" class="cs-option selected" data-value="Any" aria-selected="true">Any Visa</li>
+                <li role="option" class="cs-option" data-value="Likely Sponsors" aria-selected="false">Visa Sponsored</li>
+                <li role="option" class="cs-option" data-value="Skilled Worker / Work Visa" aria-selected="false">Skilled Worker / Work Visa</li>
+                <li role="option" class="cs-option" data-value="Student / Intern Friendly" aria-selected="false">Student / Intern Friendly</li>
+                <li role="option" class="cs-option" data-value="Exclude No Sponsorship" aria-selected="false">Hide No-Sponsorship</li>
+              </ul>
+            </div>
           </div>
+
           <div class="hs-actions">
-            <button class="btn primary" id="btnApplyFilters">Search</button>
-            <button class="btn glass-btn" id="btnToggleMoreFilters" type="button" title="More filters">Filters</button>
+            <button class="btn primary search-btn" id="btnApplyFilters" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+              <span>Search</span>
+            </button>
+            <button class="btn ghost" id="btnToggleMoreFilters" type="button">Filters</button>
           </div>
         </div>
 
-        <!-- ANIMATED COUNT-UP STATS + QUICK SYNC -->
+        <!-- 4. THREE GLASS STAT PILLS + GHOST SYNC BUTTON -->
         <div class="hero-bottom-bar">
           <div class="hero-stats">
-            <div class="h-stat">
-              <span class="h-stat-num" id="statCountTotal" data-target="0">0</span>
+            <div class="stat-pill">
+              <span class="sp-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
+                </svg>
+              </span>
+              <strong class="h-stat-num" id="statCountTotal" data-target="0">0</strong>
               <span class="h-stat-lbl">Open Roles</span>
             </div>
-            <div class="h-stat">
-              <span class="h-stat-num text-emerald" id="statCountSponsored" data-target="0">0</span>
+
+            <div class="stat-pill">
+              <span class="sp-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                </svg>
+              </span>
+              <strong class="h-stat-num" id="statCountSponsored" data-target="0">0</strong>
               <span class="h-stat-lbl">Sponsored Roles</span>
             </div>
-            <div class="h-stat">
-              <span class="h-stat-num text-indigo" id="statCountCompanies" data-target="0">0</span>
+
+            <div class="stat-pill">
+              <span class="sp-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/>
+                </svg>
+              </span>
+              <strong class="h-stat-num" id="statCountCompanies" data-target="0">0</strong>
               <span class="h-stat-lbl">Companies</span>
             </div>
           </div>
 
           <div class="actions-row">
-            <button class="btn glass-btn small" id="btnOpenImportModal">+ Add Job Link</button>
-            <button class="btn primary small" id="btnSyncJobs">Sync Live Jobs</button>
+            <button class="btn ghost small" id="btnOpenImportModal">+ Add Job Link</button>
+            <button class="btn ghost small" id="btnSyncJobs">Sync Live Jobs</button>
           </div>
         </div>
       </div>
@@ -170,7 +224,7 @@
 
       <div id="syncStatusBanner" class="banner hidden"></div>
 
-      <!-- 2. INTERACTIVE CATEGORY CARDS WITH ICONS, COUNT BADGES & HOVER VIDEO -->
+      <!-- INTERACTIVE CATEGORY CARDS WITH GOLD ACTIVE BORDER -->
       <div class="category-cards" id="categoryCards">
         <button class="cat-card active" type="button" data-section="graduate">
           <video class="cat-hover-video" muted loop playsinline preload="none">
@@ -217,7 +271,7 @@
             <source src="/assets/cat-internships.mp4" type="video/mp4" />
           </video>
           <div class="cat-card-inner">
-            <div class="cat-icon icon-amber">
+            <div class="cat-icon icon-gold">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
               </svg>
@@ -233,7 +287,7 @@
         </button>
       </div>
 
-      <!-- 4. TOOLBAR: RESULTS COUNT + LIST / MAP TOGGLE -->
+      <!-- TOOLBAR: RESULTS COUNT + LIST / MAP TOGGLE -->
       <div class="results-meta">
         <div class="actions-row">
           <span id="resultsCount">Loading roles...</span>
@@ -284,7 +338,7 @@
         </div>
       </div>
 
-      <!-- 4. MAP VIEW (STYLISED UK MAP + FILTERED RESULTS) -->
+      <!-- MAP VIEW -->
       <div id="mapViewContainer" class="map-layout hidden">
         <div class="card uk-map-card">
           <div class="card-title-row">
@@ -296,15 +350,7 @@
           </div>
           <div class="uk-map-stage">
             <svg viewBox="0 0 420 560" class="uk-svg" aria-label="Stylised UK Map">
-              <defs>
-                <radialGradient id="pinGlow" cx="50%" cy="50%" r="50%">
-                  <stop offset="0%" stop-color="#818cf8" stop-opacity="0.85"/>
-                  <stop offset="100%" stop-color="#6366f1" stop-opacity="0"/>
-                </radialGradient>
-              </defs>
-              <!-- Stylised Great Britain silhouette -->
               <path class="uk-land" d="M210,30 L248,46 L262,82 L242,118 L256,148 L244,180 L264,205 L278,244 L298,284 L322,326 L336,368 L322,402 L346,422 L338,452 L292,462 L248,472 L192,488 L142,516 L112,504 L138,470 L174,452 L168,424 L142,402 L156,374 L144,344 L162,316 L154,284 L172,250 L162,212 L144,186 L158,142 L148,104 L174,64 Z" />
-              <!-- Stylised Northern Ireland -->
               <path class="uk-land" d="M84,226 L124,218 L138,248 L122,276 L86,272 L72,248 Z" />
             </svg>
             <div id="ukMapPins" class="uk-pins-layer"></div>
@@ -326,11 +372,11 @@
   <section id="tab-studio" class="tab-panel">
     <main class="container">
       <div id="studioEmpty" class="card studio-empty-hero">
-        <img src="/assets/studio-art.jpg" alt="Application Studio" class="studio-hero-img" />
+        <img src="/assets/studio-art.jpg" alt="DreamJob Application Studio" class="studio-hero-img" />
         <div class="studio-empty-copy">
           <h3>Tailor Your CV &amp; Apply in Minutes</h3>
           <p class="muted">
-            Select any role from <strong>Browse Jobs</strong> and click <strong>Tailor CV</strong> or <strong>Apply Now</strong> to generate a role-matched 1-page CV, cover letter, and visa answers.
+            Select any role from <strong>Browse Jobs</strong> and click <strong>Tailor CV</strong> or <strong>Apply</strong> to generate a role-matched 1-page CV, cover letter, and visa answers.
           </p>
           <button class="btn primary" id="btnGoDiscover" style="margin-top:12px;">Browse Jobs</button>
         </div>
@@ -562,12 +608,19 @@
     </main>
   </section>
 
-  <!-- 5. RIGHT-SIDE PREVIEW DRAWER -->
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span><strong>DreamJob</strong> · Live 2027 UK Graduate, Sponsored &amp; Internship Radar</span>
+      <span class="muted small">Built for international students &amp; early-career applicants</span>
+    </div>
+  </footer>
+
+  <!-- RIGHT-SIDE PREVIEW DRAWER -->
   <div id="drawerBackdrop" class="drawer-backdrop hidden"></div>
   <aside id="jobDrawer" class="drawer hidden" aria-label="Role Details Preview">
     <div class="drawer-header">
       <div class="drawer-title-wrap">
-        <div class="company-avatar lg" id="drawerAvatar">RR</div>
+        <div class="company-avatar lg" id="drawerAvatar">DJ</div>
         <div>
           <h3 id="drawerTitle">Role Title</h3>
           <p class="muted small" id="drawerMeta">Company · Location</p>

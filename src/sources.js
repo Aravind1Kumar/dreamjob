@@ -16,7 +16,7 @@ async function fetchJson(url, options = {}) {
     ...options,
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     headers: {
-      'User-Agent': 'RoleRadar/1.0',
+      'User-Agent': 'DreamJob/1.0',
       Accept: 'application/json',
       ...(options.headers || {})
     }
@@ -30,7 +30,7 @@ async function fetchJson(url, options = {}) {
 async function fetchText(url) {
   const res = await fetch(url, {
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    headers: { 'User-Agent': 'RoleRadar/1.0' }
+    headers: { 'User-Agent': 'DreamJob/1.0' }
   });
   if (!res.ok) throw new Error(`HTTP ${res.status} from ${url}`);
   return res.text();
