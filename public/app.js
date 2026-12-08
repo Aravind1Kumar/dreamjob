@@ -14,7 +14,9 @@ const state = {
   batchIndex: 0,
   qaJob: null,
   qaCvHtml: '',
-  firstStatsLoaded: false
+  firstStatsLoaded: false,
+  loadSeq: 0,
+  pageLimit: 60
 };
 
 const VISA_STAGE_INFO = {
@@ -353,6 +355,7 @@ function getStageAwareVisaDisplay(job) {
 // --- BROWSE JOBS ---
 function setActiveSection(section) {
   state.section = section;
+  state.pageLimit = 60;
   document.querySelectorAll('.cat-card').forEach((card) => {
     card.classList.toggle('active', card.dataset.section === section);
   });
@@ -371,11 +374,13 @@ function setViewMode(mode) {
 
 let liveFilterTimer = null;
 function scheduleLiveFilter() {
+  state.pageLimit = 60;
   clearTimeout(liveFilterTimer);
   liveFilterTimer = setTimeout(() => loadJobs(false, true), 110);
 }
 
 async function loadJobs(showSkeleton = true, animateShuffle = false) {
+  const seq = ++state.loadSeq;
   if (showSkeleton && state.viewMode === 'list') {
     if (state.section === 'internships') {
       renderSkeletons('summerInternshipsList', 3);
@@ -399,6 +404,7 @@ async function loadJobs(showSkeleton = true, animateShuffle = false) {
   });
 
   const data = await api(`/api/jobs?${params.toString()}`);
+  if (seq !== state.loadSeq) return;
   state.jobs = data.jobs;
 
   const counts = data.categoryCounts || {};
@@ -420,30 +426,34 @@ async function loadJobs(showSkeleton = true, animateShuffle = false) {
   }[state.section] || 'Roles';
   $('resultsCount').textContent = `${data.total} ${sectionLabel.toLowerCase()}`;
 
-  if (state.section === 'internships') {
-    $('jobsList').classList.add('hidden');
-    $('internshipsContainer').classList.remove('hidden');
-
-    const summerJobs = data.jobs.filter((j) => j.internship_type === 'Summer Internship');
-    const otherJobs = data.jobs.filter((j) => j.internship_type !== 'Summer Internship');
-
-    $('countSummerInternships').textContent = `${summerJobs.length} role(s)`;
-    $('countOtherInternships').textContent = `${otherJobs.length} role(s)`;
-
-    $('summerInternshipsList').innerHTML = renderJobCardsHtml(summerJobs);
-    $('otherInternshipsList').innerHTML = renderJobCardsHtml(otherJobs);
-  } else {
-    $('internshipsContainer').classList.add('hidden');
-    $('jobsList').classList.remove('hidden');
-    $('jobsList').innerHTML = renderJobCardsHtml(data.jobs);
-  }
+  renderVisibleJobsView();
 
   renderUkMapPins(data.cityCounts || {});
   if (state.viewMode === 'map') renderMapJobs();
   if (state.activeDrawerJobId) openJobDrawer(state.activeDrawerJobId, true);
 }
 
-function renderJobCardsHtml(jobs) {
+function renderVisibleJobsView() {
+  if (state.section === 'internships') {
+    $('jobsList').classList.add('hidden');
+    $('internshipsContainer').classList.remove('hidden');
+
+    const summerJobs = state.jobs.filter((j) => j.internship_type === 'Summer Internship');
+    const otherJobs = state.jobs.filter((j) => j.internship_type !== 'Summer Internship');
+
+    $('countSummerInternships').textContent = `${summerJobs.length} role(s)`;
+    $('countOtherInternships').textContent = `${otherJobs.length} role(s)`;
+
+    $('summerInternshipsList').innerHTML = renderJobCardsHtml(summerJobs, state.pageLimit);
+    $('otherInternshipsList').innerHTML = renderJobCardsHtml(otherJobs, state.pageLimit);
+  } else {
+    $('internshipsContainer').classList.add('hidden');
+    $('jobsList').classList.remove('hidden');
+    $('jobsList').innerHTML = renderJobCardsHtml(state.jobs, state.pageLimit);
+  }
+}
+
+function renderJobCardsHtml(jobs, limit = state.pageLimit) {
   if (!jobs.length) {
     return `
       <div class="card empty-state">
@@ -453,7 +463,10 @@ function renderJobCardsHtml(jobs) {
       </div>`;
   }
 
-  return jobs
+  const visible = jobs.slice(0, limit);
+  const remaining = Math.max(0, jobs.length - visible.length);
+
+  const cardsHtml = visible
     .map((j, idx) => {
       const checked = state.selectedIds.has(j.id) ? 'checked' : '';
       const isSaved = Boolean(j.application_status);
@@ -509,6 +522,14 @@ function renderJobCardsHtml(jobs) {
       </article>`;
     })
     .join('');
+
+  if (remaining > 0) {
+    return `${cardsHtml}
+      <div class="empty-state" style="padding:18px 0;">
+        <button type="button" class="btn secondary" data-action="show-more">Show ${Math.min(60, remaining)} more roles (${remaining} remaining)</button>
+      </div>`;
+  }
+  return cardsHtml;
 }
 
 function renderUkMapPins(cityCounts) {
@@ -1158,6 +1179,12 @@ function handleJobCardAction(e) {
       resetAllFilters();
       return;
     }
+    if (action === 'show-more') {
+      state.pageLimit += 60;
+      renderVisibleJobsView();
+      if (state.viewMode === 'map') renderMapJobs();
+      return;
+    }
     const jobId = btn.dataset.id;
     if (action === 'apply') {
       updateJobPipelineStatus(jobId, 'Applied', { openPortal: true, triggerEl: btn });
@@ -1185,16 +1212,23 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   initHeadlineWordAnimation();
 
-  // Scroll Reveal Observer
+  // Scroll Reveal Observer (threshold: 0 ensures tall containers never get stuck invisible)
   const io = new IntersectionObserver(
     (entries) => {
       entries.forEach((entry) => {
-        if (entry.isIntersecting) entry.target.classList.add('in-view');
+        if (entry.isIntersecting) {
+          entry.target.classList.add('in-view');
+          io.unobserve(entry.target);
+        }
       });
     },
-    { threshold: 0.08 }
+    { threshold: 0 }
   );
-  document.querySelectorAll('.reveal-section').forEach((el) => io.observe(el));
+  document.querySelectorAll('.reveal-section').forEach((el) => {
+    const rect = el.getBoundingClientRect();
+    if (rect.top < window.innerHeight + 120) el.classList.add('in-view');
+    else io.observe(el);
+  });
 
   // Desktop cursor glow + hero parallax + magnetic buttons
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
