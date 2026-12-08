@@ -164,24 +164,14 @@ html[data-theme="dark"] .topbar { background: rgba(13, 18, 38, 0.88); }
   padding: 2px 4px; border-radius: 14px;
 }
 .brand-mark-wrap {
-  position: relative; width: 40px; height: 40px; border-radius: 12px; flex-shrink: 0;
-  display: grid; place-items: center; background: #FAF8F2;
-  box-shadow: 0 6px 16px rgba(108, 115, 224, 0.28);
-  overflow: hidden; border: 1px solid var(--border);
+  position: relative; width: 40px; height: 40px; flex-shrink: 0;
+  display: grid; place-items: center; background: transparent;
+  filter: drop-shadow(0 6px 16px rgba(108, 115, 224, 0.28));
+  overflow: visible;
 }
-.brand-mark-img {
-  width: 100%; height: 100%; display: block; object-fit: cover;
-  transform: scale(1.16);
-  transition: transform 200ms ease;
+.brand-mark-svg {
+  width: 100%; height: 100%; display: block; overflow: visible;
 }
-.mark-sparkle-overlay {
-  position: absolute; top: 3px; right: 4px; font-size: 9px; line-height: 1;
-  color: #E9B85A; pointer-events: none; opacity: 0;
-}
-.brand-lockup:hover .brand-mark-img,
-.brand-lockup:focus-visible .brand-mark-img { transform: scale(1.18) translate3d(0, -2px, 0) rotate(-6deg); }
-.brand-lockup:hover .mark-sparkle-overlay,
-.brand-lockup:focus-visible .mark-sparkle-overlay { animation: logoSparkleTwinkle 420ms ease 1; }
 .brand-copy { display: flex; flex-direction: column; gap: 1px; }
 .wordmark {
   font-family: 'Sora', 'Inter', sans-serif; font-weight: 600;
@@ -221,14 +211,13 @@ html[data-theme="dark"] .subtitle { color: var(--muted); }
 .mark-pill-row, .empty-mark-row { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .empty-mark-row { justify-content: center; margin: 8px 0 4px; }
 .inline-logo-mark {
-  display: inline-block; flex-shrink: 0; border-radius: 8px;
-  object-fit: cover;
-  box-shadow: 0 4px 10px rgba(108, 115, 224, 0.24);
+  display: inline-block; flex-shrink: 0;
+  filter: drop-shadow(0 4px 10px rgba(108, 115, 224, 0.24));
   margin: 0;
 }
-.toast-logo-mark { border-radius: 7px; object-fit: cover; box-shadow: 0 3px 8px rgba(108, 115, 224, 0.25); flex-shrink: 0; }
+.toast-logo-mark { filter: drop-shadow(0 3px 8px rgba(108, 115, 224, 0.25)); flex-shrink: 0; }
 .footer-brand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.footer-logo-mark { width: 24px; height: 24px; border-radius: 7px; object-fit: cover; box-shadow: 0 4px 10px rgba(108, 115, 224, 0.24); flex-shrink: 0; }
+.footer-logo-mark { width: 24px; height: 24px; filter: drop-shadow(0 4px 10px rgba(108, 115, 224, 0.24)); flex-shrink: 0; }
 .footer-wm { font-size: 1rem; }
 
 .tabs { display: flex; gap: 4px; flex-wrap: wrap; background: var(--surface-2); padding: 4px; border-radius: 999px; border: 1px solid var(--border); }

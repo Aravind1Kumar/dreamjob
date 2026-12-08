@@ -1,23 +1,32 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <defs>
-    <linearGradient id="djMarkGrad" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#878EF0"/>
-      <stop offset="52%" stop-color="#6C73E0"/>
-      <stop offset="100%" stop-color="#565CC4"/>
+    <linearGradient id="dSpineGrad" x1="16" y1="10" x2="36" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E3A8A"/>
+      <stop offset="55%" stop-color="#13215A"/>
+      <stop offset="100%" stop-color="#1E3A8A"/>
     </linearGradient>
-    <linearGradient id="djMarkSheen" x1="12" y1="2" x2="48" y2="38" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34"/>
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    <linearGradient id="dArcGrad" x1="28" y1="12" x2="54" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3B82F6"/>
+      <stop offset="60%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#13215A"/>
+    </linearGradient>
+    <linearGradient id="swooshTopGrad" x1="6" y1="36" x2="48" y2="14" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7C6FF6"/>
+      <stop offset="52%" stop-color="#4F7DF3"/>
+      <stop offset="100%" stop-color="#60A5FA"/>
+    </linearGradient>
+    <linearGradient id="swooshBottomGrad" x1="12" y1="54" x2="46" y2="16" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8B78F8"/>
+      <stop offset="55%" stop-color="#4B6EEB"/>
+      <stop offset="100%" stop-color="#2563EB"/>
     </linearGradient>
   </defs>
-  <rect width="64" height="64" rx="16" fill="url(#djMarkGrad)"/>
-  <rect x="1" y="1" width="62" height="62" rx="15" stroke="url(#djMarkSheen)" stroke-width="2"/>
-  <!-- Gold sparkle -->
-  <path d="M18 11.5L19.7 15.8L24 17.5L19.7 19.2L18 23.5L16.3 19.2L12 17.5L16.3 15.8L18 11.5Z" fill="#E9B85A"/>
-  <!-- Dotted gold trail -->
-  <path d="M14 49C18.5 45.5 23.5 41.5 28 37" stroke="#E9B85A" stroke-width="3" stroke-linecap="round" stroke-dasharray="0.5 6.8"/>
-  <!-- White paper plane lifting off with lavender fold -->
-  <path d="M50 15L19 29.5L30.5 34.5L50 15Z" fill="#FFFFFF"/>
-  <path d="M50 15L30.5 34.5L33 43.5L36 37.5L50 15Z" fill="#C4CBFA"/>
-  <path d="M50 15L36 37.5L41.5 45.5L50 15Z" fill="#ECEEFE"/>
+  <!-- Left vertical stem & deep D counter shadow -->
+  <path d="M16 11H30C44 11 52 20.5 52 33C52 46 43 55 29 55H22.5L26 46.5H29C37.5 46.5 43 41 43 33C43 24.5 37.5 19.5 29.5 19.5H24V31L16 34.5V11Z" fill="url(#dArcGrad)"/>
+  <path d="M16 11H24V31L16 34.5V11Z" fill="url(#dSpineGrad)"/>
+  <!-- Dynamic upward swoosh wings cutting across bottom-left to top-right apex -->
+  <path d="M6.5 31.5C15 38.5 28.5 33 48.5 15C34 31 16 45 6.5 31.5Z" fill="url(#swooshTopGrad)"/>
+  <path d="M10.5 54.5C17 44 27 32 48.5 15C37 28 28 41 24 54.5H10.5Z" fill="url(#swooshBottomGrad)"/>
+  <!-- Warm gold 4-point star -->
+  <path d="M51 5L52.9 10.1L58 12L52.9 13.9L51 19L49.1 13.9L44 12L49.1 10.1L51 5Z" fill="#E9B85A"/>
 </svg>
