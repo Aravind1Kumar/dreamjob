@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="djMarkGrad" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#878EF0"/>
+      <stop offset="52%" stop-color="#6C73E0"/>
+      <stop offset="100%" stop-color="#565CC4"/>
+    </linearGradient>
+    <linearGradient id="djMarkSheen" x1="12" y1="2" x2="48" y2="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#djMarkGrad)"/>
+  <rect x="1" y="1" width="62" height="62" rx="15" stroke="url(#djMarkSheen)" stroke-width="2"/>
+  <!-- Gold sparkle -->
+  <path d="M18 11.5L19.7 15.8L24 17.5L19.7 19.2L18 23.5L16.3 19.2L12 17.5L16.3 15.8L18 11.5Z" fill="#E9B85A"/>
+  <!-- Dotted gold trail -->
+  <path d="M14 49C18.5 45.5 23.5 41.5 28 37" stroke="#E9B85A" stroke-width="3" stroke-linecap="round" stroke-dasharray="0.5 6.8"/>
+  <!-- White paper plane lifting off with lavender fold -->
+  <path d="M50 15L19 29.5L30.5 34.5L50 15Z" fill="#FFFFFF"/>
+  <path d="M50 15L30.5 34.5L33 43.5L36 37.5L50 15Z" fill="#C4CBFA"/>
+  <path d="M50 15L36 37.5L41.5 45.5L50 15Z" fill="#ECEEFE"/>
+</svg>

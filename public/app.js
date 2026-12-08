@@ -163,12 +163,16 @@ function debounce(fn, ms = 180) {
   };
 }
 
-function showToast(msg, variant = 'default') {
+function showToast(msg, variant = 'default', { withLogo = false } = {}) {
   const box = $('toastContainer');
   if (!box) return;
   const el = document.createElement('div');
   el.className = `toast ${variant}`;
-  el.textContent = msg;
+  if (withLogo) {
+    el.innerHTML = `<img src="/assets/logo-mark.svg" alt="" width="22" height="22" class="toast-logo-mark" /><span>${escapeHtml(msg)}</span>`;
+  } else {
+    el.textContent = msg;
+  }
   box.appendChild(el);
   setTimeout(() => {
     el.style.opacity = '0';
@@ -646,7 +650,7 @@ async function triggerPaperPlaneApply({ job, sourceEl = null, cardEl = null, but
     if (fromHero) {
       const keepExisting = existingApp && ['Applied', 'Assessment / OA', 'Interview', 'Offer'].includes(existingApp.status);
       const nextStatus = keepExisting ? existingApp.status : 'Ready to Apply';
-      await setJobStatus(job.id, nextStatus, { toast: 'Application on its way' });
+      await setJobStatus(job.id, nextStatus, { toast: 'Application on its way', withLogo: true });
       if (!keepExisting) state.pendingHeroApply = job;
     } else if (onApplied) {
       await onApplied();
@@ -654,7 +658,7 @@ async function triggerPaperPlaneApply({ job, sourceEl = null, cardEl = null, but
       const nextStatus = existingApp && ['Assessment / OA', 'Interview', 'Offer'].includes(existingApp.status)
         ? existingApp.status
         : 'Applied';
-      await setJobStatus(job.id, nextStatus, { toast: 'Application on its way' });
+      await setJobStatus(job.id, nextStatus, { toast: 'Application on its way', withLogo: true });
     }
   } catch (_) {}
 
@@ -982,6 +986,7 @@ function renderSkeletonCards(container, count = 6) {
   if (!container) return;
   const loaderHtml = `
     <div class="plane-dotted-loader" aria-hidden="true">
+      <img src="/assets/logo-mark.svg" alt="" width="24" height="24" class="inline-logo-mark" />
       <div class="plane-dotted-track">
         <div class="plane-dotted-line"></div>
         <img src="/assets/paper-plane.svg" alt="" class="plane-dotted-mover" />
@@ -1082,7 +1087,10 @@ function emptyJobsHtml() {
   return `
     <div class="card empty-state">
       <img src="/assets/empty-isometric.jpg" alt="" class="empty-iso-thumb" />
-      <h3>No roles match yet</h3>
+      <div class="empty-mark-row">
+        <img src="/assets/logo-mark.svg" alt="" class="inline-logo-mark" width="26" height="26" />
+        <h3 style="margin:0;">No roles match yet</h3>
+      </div>
       <p class="muted" style="margin:6px auto 14px;">Try clearing a filter, switching cities, or showing all categories.</p>
       <button class="btn secondary" type="button" onclick="resetAllFilters()">Reset filters</button>
     </div>
@@ -1687,7 +1695,7 @@ function openDrawer(jobId) {
       sourceEl: btn,
       buttonEl: btn,
       onApplied: async () => {
-        await setJobStatus(job.id, 'Applied', { toast: 'Application on its way' });
+        await setJobStatus(job.id, 'Applied', { toast: 'Application on its way', withLogo: true });
         renderDrawerPipeline(job.id, 'Applied');
       }
     });
@@ -1717,7 +1725,7 @@ function refreshDrawerIfOpen() {
 // APPLICATION STATUS & DAWS PROGRESS
 // ==========================================
 
-async function setJobStatus(jobId, status, { toast = '' } = {}) {
+async function setJobStatus(jobId, status, { toast = '', withLogo = false } = {}) {
   const existing = getAppForJob(jobId);
   await api('/api/applications', {
     method: 'POST',
@@ -1731,7 +1739,7 @@ async function setJobStatus(jobId, status, { toast = '' } = {}) {
   });
   await loadApplications();
   updateDawnProgress();
-  if (toast) showToast(toast, 'success');
+  if (toast) showToast(toast, 'success', { withLogo });
   await loadJobs(false);
 }
 
@@ -2605,7 +2613,23 @@ async function syncJobs() {
   }
 }
 
+function initBrandLockup() {
+  const lockup = $('brandHomeLink');
+  if (!lockup) return;
+  lockup.addEventListener('click', (e) => {
+    e.preventDefault();
+    switchTab('discover');
+    window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  });
+  if (!prefersReducedMotion() && !sessionStorage.getItem('dreamjob_logo_glided')) {
+    sessionStorage.setItem('dreamjob_logo_glided', '1');
+    lockup.classList.add('logo-glide-in');
+    setTimeout(() => lockup.classList.remove('logo-glide-in'), 700);
+  }
+}
+
 function wireEvents() {
+  initBrandLockup();
   document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => switchTab(t.dataset.tab)));
 
   // Visa Stepper
@@ -2728,7 +2752,7 @@ function wireEvents() {
       buttonEl: btn,
       onApplied: async () => {
         await saveActiveApplication('Applied');
-        showToast('Application on its way', 'success');
+        showToast('Application on its way', 'success', { withLogo: true });
       }
     });
   });
@@ -2794,7 +2818,7 @@ function wireEvents() {
         });
         await loadApplications();
         await loadJobs(false);
-        showToast('Application on its way', 'success');
+        showToast('Application on its way', 'success', { withLogo: true });
         if (state.batchIndex < state.batchQueue.length - 1) {
           state.batchIndex++;
           await loadQuickApplyItem();
