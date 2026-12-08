@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="application-name" content="DreamJob" />
   <meta name="description" content="DreamJob — Your UK career, within reach. Visa-sponsored roles, graduate schemes and internships, matched to your CV." />
-  <meta name="theme-color" content="#FAFAF7" />
+  <meta name="theme-color" content="#FAF8F2" />
   <meta property="og:title" content="DreamJob — Your UK career, within reach." />
   <meta property="og:description" content="Visa-sponsored roles, graduate schemes and internships, matched to your CV." />
   <meta property="og:type" content="website" />
@@ -94,10 +94,7 @@
       <div class="hero-dawn-overlay" id="heroDawnOverlay" aria-hidden="true"></div>
 
       <div class="hero-plane-flight" id="heroPlaneFlight" aria-hidden="true">
-        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" class="hero-plane-svg">
-          <path d="M22 2L11 13" stroke="#F5B84B" stroke-width="2" stroke-linecap="round"/>
-          <path d="M22 2L15 22L11 13L2 9L22 2Z" fill="#5B5BF0" stroke="#FFFFFF" stroke-width="1.5" stroke-linejoin="round"/>
-        </svg>
+        <img src="/assets/paper-plane.svg" alt="" width="34" height="34" />
         <span class="plane-sparkle s1">✦</span>
         <span class="plane-sparkle s2">✦</span>
       </div>
@@ -116,13 +113,28 @@
           </div>
 
           <div class="hero-visual-stage" id="heroParallaxStage">
-            <img src="/assets/hero-isometric.jpg" alt="" aria-hidden="true" class="hero-iso-img parallax-layer" data-depth="0.025" />
-            <div id="heroFloatingCards" class="hero-floating-cards" aria-label="Top live matching jobs"></div>
+            <img src="/assets/hero-isometric.jpg" alt="Isometric UK career illustration with suitcase, Big Ben, and paper plane" class="hero-iso-img parallax-layer" data-depth="0.025" />
+            <div id="heroFloatingCards" class="hero-floating-cards" aria-label="Top live matching UK jobs">
+              <div class="floating-card fc-skeleton fc-pos-0" aria-hidden="true">
+                <div class="skel" style="height:14px;width:72%;margin-bottom:6px;"></div>
+                <div class="skel" style="height:11px;width:54%;margin-bottom:8px;"></div>
+                <div class="skel" style="height:10px;width:40%;"></div>
+              </div>
+              <div class="floating-card fc-skeleton fc-pos-1" aria-hidden="true">
+                <div class="skel" style="height:14px;width:76%;margin-bottom:6px;"></div>
+                <div class="skel" style="height:11px;width:58%;margin-bottom:8px;"></div>
+                <div class="skel" style="height:10px;width:44%;"></div>
+              </div>
+              <div class="floating-card fc-skeleton fc-pos-2" aria-hidden="true">
+                <div class="skel" style="height:14px;width:68%;margin-bottom:6px;"></div>
+                <div class="skel" style="height:11px;width:50%;margin-bottom:8px;"></div>
+                <div class="skel" style="height:10px;width:42%;"></div>
+              </div>
+            </div>
           </div>
-        </div>
 
-        <!-- FULL-WIDTH 3-FIELD SEARCH BAR -->
-        <div class="hero-search-wrap">
+          <!-- FULL-WIDTH 3-FIELD SEARCH BAR -->
+          <div class="hero-search-wrap">
           <div class="hero-search-bar" id="heroSearchBar">
             <div class="hs-field">
               <label for="fQuery">Role or Skill <kbd class="kbd-hint">/</kbd></label>
@@ -202,14 +214,13 @@
             </div>
           </div>
 
-          <div class="actions-row">
-            <button class="btn ghost small magnetic" id="btnOpenImportModal">+ Add Job Link</button>
-            <button class="btn ghost small magnetic" id="btnSyncJobs">
-              <svg class="plane-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-                <path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/>
-              </svg>
-              <span id="syncBtnLabel">Sync Live Jobs</span>
-            </button>
+            <div class="actions-row">
+              <button class="btn ghost small magnetic" id="btnOpenImportModal">+ Add Job Link</button>
+              <button class="btn ghost small magnetic" id="btnSyncJobs">
+                <img src="/assets/paper-plane.svg" alt="" class="plane-icon" aria-hidden="true" />
+                <span id="syncBtnLabel">Sync Live Jobs</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -539,6 +550,15 @@
   <!-- TAB 3: MY APPLICATIONS -->
   <section id="tab-tracker" class="tab-panel">
     <main class="container">
+      <div class="page-clay-banner">
+        <img src="/assets/tracker-clay.jpg" alt="Isometric Application Tracker Clay Illustration" />
+        <div>
+          <span class="badge visa-ok" style="margin-bottom:6px;display:inline-block;">Application Tracker</span>
+          <h2 style="margin:0 0 4px;">Track Deadlines, Stages &amp; Follow-Ups</h2>
+          <p class="muted small">Click any stage card below to filter, or switch to Board view and drag roles across columns.</p>
+        </div>
+      </div>
+
       <!-- Clickable Coloured KPI Filter Cards -->
       <div class="kpi-row" id="trackerKpis"></div>
 
@@ -570,7 +590,7 @@
 
         <!-- Empty state -->
         <div id="trackerEmptyState" class="empty-state hidden">
-          <img src="/assets/empty-isometric.jpg" alt="" class="empty-iso-thumb" />
+          <img src="/assets/tracker-clay.jpg" alt="" class="empty-iso-thumb" />
           <h3>No applications tracked yet</h3>
           <p class="muted" style="max-width:460px;margin:6px auto 14px;">Save roles or click Apply in Browse Jobs to track deadlines, follow-ups, and interviews here.</p>
           <button type="button" class="btn primary" id="btnTrackerBrowse">Browse Jobs</button>
@@ -626,6 +646,15 @@
 
         <!-- Center Form Sections -->
         <div class="profile-main-col">
+          <div class="page-clay-banner">
+            <img src="/assets/profile-clay.jpg" alt="Isometric CV & Profile Clay Illustration" />
+            <div>
+              <span class="badge visa-ok" style="margin-bottom:6px;display:inline-block;">CV &amp; Profile Studio</span>
+              <h2 style="margin:0 0 4px;">Your Tailoring Foundation</h2>
+              <p class="muted small">Upload your CV, manage core skill chips, and review your live ATS preview in real time.</p>
+            </div>
+          </div>
+
           <!-- SECTION 1: BASICS + CV UPLOAD -->
           <div class="card profile-section" id="sec-basics">
             <h2>1. Basics &amp; CV Upload</h2>
@@ -798,7 +827,7 @@
         <div class="plane-track-wrap">
           <div class="plane-track-rail">
             <div class="plane-track-fill" id="drawerPlaneFill"></div>
-            <span class="track-plane" id="drawerTrackPlane" aria-hidden="true">✈</span>
+            <span class="track-plane" id="drawerTrackPlane" aria-hidden="true"><img src="/assets/paper-plane.svg" alt="" width="18" height="18" style="display:block;" /></span>
           </div>
           <div class="pipeline-stepper" id="drawerPipeline">
             <button type="button" class="pipe-step" data-pipe="Saved">Saved</button>

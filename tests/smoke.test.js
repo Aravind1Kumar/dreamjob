@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createAppServer } from '../server.js';
+import { createAppServer, isUkHeroLocation } from '../server.js';
 import { parseDateToIso, extractClosingDate, evaluateJobExpiration, getJobAgeDays } from '../src/matcher.js';
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'roleradar-test-'));
@@ -319,8 +319,13 @@ test('60-day expiry, closing_soon flag, dynamic heroJobs selection, dead 404 lin
 
     const beforeRes = await fetch(`${mockUrl}/api/jobs?section=all`);
     const beforeData = await beforeRes.json();
-    assert.ok(Array.isArray(beforeData.heroJobs) && beforeData.heroJobs.length >= 3 && beforeData.heroJobs.length <= 5);
-    assert.ok(beforeData.heroJobs.every((h) => /^https?:\/\//.test(h.apply_url) && !h.is_expired));
+    assert.ok(Array.isArray(beforeData.heroJobs) && beforeData.heroJobs.length === 3);
+    assert.ok(beforeData.heroJobs.every((h) => /^https?:\/\//.test(h.apply_url) && !h.is_expired && isUkHeroLocation(h.location)));
+    // Confirm non-UK / ambiguous remote locations never pass UK hero filter
+    assert.equal(isUkHeroLocation('Home Based - Americas; Home based - EMEA'), false);
+    assert.equal(isUkHeroLocation('Remote - US'), false);
+    assert.equal(isUkHeroLocation('Remote'), false);
+    assert.equal(isUkHeroLocation('London, UK'), true);
     // Distinct companies in hero when >=3 companies exist
     const heroCos = new Set(beforeData.heroJobs.map((h) => h.company.toLowerCase()));
     assert.equal(heroCos.size, beforeData.heroJobs.length);

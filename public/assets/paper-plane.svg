@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="wingTop" x1="8" y1="8" x2="58" y2="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#DDE0FA"/>
+      <stop offset="100%" stop-color="#8B92EE"/>
+    </linearGradient>
+    <linearGradient id="wingBottom" x1="18" y1="24" x2="58" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6C73E0"/>
+      <stop offset="100%" stop-color="#5B61C9"/>
+    </linearGradient>
+    <linearGradient id="innerFold" x1="22" y1="28" x2="56" y2="12" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4B51B8"/>
+      <stop offset="100%" stop-color="#6C73E0"/>
+    </linearGradient>
+  </defs>
+  <!-- Upper left wing -->
+  <path d="M58 10L6 29L24 37L58 10Z" fill="url(#wingTop)" stroke="#FFFFFF" stroke-opacity="0.65" stroke-width="1.2" stroke-linejoin="round"/>
+  <!-- Deep center fuselage crease -->
+  <path d="M58 10L24 37L31 53L36 41L58 10Z" fill="url(#innerFold)" stroke="#444AA8" stroke-opacity="0.35" stroke-width="0.9" stroke-linejoin="round"/>
+  <!-- Lower right wing -->
+  <path d="M58 10L36 41L47 52L58 10Z" fill="url(#wingBottom)" stroke="#DDE0FA" stroke-opacity="0.55" stroke-width="1.1" stroke-linejoin="round"/>
+</svg>

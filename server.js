@@ -56,12 +56,23 @@ function safeParse(str, fallback) {
   }
 }
 
-export function buildHeroJobs(scoredActiveJobs, maxCount = 4) {
+const UK_HERO_LOC_RE = /\b(united kingdom|uk|england|scotland|wales|northern ireland|london|manchester|birmingham|edinburgh|glasgow|bristol|cambridge|oxford|leeds|brighton|belfast|sheffield|nottingham|newcastle|liverpool|cardiff|southampton|reading|guildford|bath|york|coventry|leicester|exeter|warwick|aberdeen|dundee|swansea|milton keynes)\b/i;
+const NON_UK_HERO_REGION_RE = /\b(americas|emea|apac|latam|usa|united states|u\.s\.|canada|toronto|vancouver|germany|berlin|munich|france|paris|netherlands|amsterdam|ireland|dublin|switzerland|zurich|spain|madrid|italy|milan|india|bangalore|bengaluru|singapore|australia|sydney|melbourne|tokyo|japan)\b|(?:^|[\s,/(-])(?:us|eu)(?:$|[\s,/)-])/i;
+
+export function isUkHeroLocation(location = '') {
+  const loc = String(location || '').trim();
+  if (!loc) return false;
+  if (NON_UK_HERO_REGION_RE.test(loc)) return false;
+  return UK_HERO_LOC_RE.test(loc);
+}
+
+export function buildHeroJobs(scoredActiveJobs, maxCount = 3) {
   const candidates = scoredActiveJobs
     .filter((j) => {
       if (j.is_expired) return false;
       const age = j.age_days;
       if (age !== null && age > 60) return false;
+      if (!isUkHeroLocation(j.location)) return false;
       return /^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(String(j.apply_url || '').trim());
     })
     .map((j) => {
@@ -330,7 +341,7 @@ export function createAppServer({ dbPath, port = Number(process.env.PORT) || 345
           }))
           .sort((a, b) => b.match.score - a.match.score);
 
-        const heroJobs = buildHeroJobs(scoredAllActive, 4);
+        const heroJobs = buildHeroJobs(scoredAllActive, 3);
 
         const baseFiltered = activeRows
           .filter((job) => {

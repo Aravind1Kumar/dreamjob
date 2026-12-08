@@ -25,7 +25,8 @@ const state = {
   heroJobs: [],
   displayedHeroIds: [],
   lastExpiryCheckAt: Date.now(),
-  heroSwapTimer: null
+  heroSwapTimer: null,
+  inFlightIds: new Set()
 };
 
 const VISA_STAGE_INFO = {
@@ -281,7 +282,7 @@ function applyTheme(theme) {
   $('themeIconSun')?.classList.toggle('hidden', mode !== 'dark');
   $('themeIconMoon')?.classList.toggle('hidden', mode === 'dark');
   const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) metaTheme.setAttribute('content', mode === 'dark' ? '#0B1020' : '#FAFAF7');
+  if (metaTheme) metaTheme.setAttribute('content', mode === 'dark' ? '#0D1226' : '#FAF8F2');
 }
 
 function initTheme() {
@@ -393,7 +394,7 @@ function launchConfetti() {
   canvas.height = window.innerHeight;
   canvas.classList.remove('hidden');
 
-  const colors = ['#5B5BF0', '#F5B84B', '#10B981', '#F472B6', '#60A5FA'];
+  const colors = ['#6C73E0', '#E9B85A', '#A8D8C4', '#DDE0FA', '#8B92EE'];
   const pieces = Array.from({ length: 48 }, () => ({
     x: window.innerWidth * (0.25 + Math.random() * 0.5),
     y: window.innerHeight * 0.42,
@@ -434,6 +435,233 @@ function launchConfetti() {
     }
   }
   requestAnimationFrame(tick);
+}
+
+function spawnTrailSparkle(x, y) {
+  const s = document.createElement('span');
+  s.className = 'plane-sparkle-trail';
+  s.textContent = Math.random() > 0.35 ? '✦' : '•';
+  s.style.left = `${x - 6}px`;
+  s.style.top = `${y - 8}px`;
+  s.style.setProperty('--tx', `${(Math.random() - 0.8) * 20}px`);
+  s.style.setProperty('--ty', `${6 + Math.random() * 14}px`);
+  document.body.appendChild(s);
+  setTimeout(() => s.remove(), 550);
+}
+
+function cubicBezierEase(p1x, p1y, p2x, p2y, t) {
+  // Fast accurate approximation for cubic-bezier(0.4, 0, 0.2, 1)
+  const u = 1 - t;
+  const approxX = 3 * u * u * t * p1x + 3 * u * t * t * p2x + t * t * t;
+  const s = Math.min(1, Math.max(0, t + (t - approxX) * 0.45));
+  const su = 1 - s;
+  return 3 * su * su * s * p1y + 3 * su * s * s * p2y + s * s * s;
+}
+
+function flyPaperPlaneAlongArc({ sx, sy, cx, cy, dx, dy, duration = 900 }) {
+  return new Promise((resolve) => {
+    const plane = document.createElement('div');
+    plane.className = 'flying-paper-plane';
+    plane.innerHTML = '<img src="/assets/paper-plane.svg" alt="" />';
+    document.body.appendChild(plane);
+
+    const trailTimer = setInterval(() => {}, 1000);
+    clearInterval(trailTimer);
+
+    let lastSparkleAt = 0;
+    const supportsOffsetPath =
+      typeof CSS !== 'undefined' &&
+      CSS.supports('offset-path', 'path("M 0 0 Q 10 10 20 20")') &&
+      typeof plane.animate === 'function';
+
+    const quadPt = (p) => {
+      const u = 1 - p;
+      const x = u * u * sx + 2 * u * p * cx + p * p * dx;
+      const y = u * u * sy + 2 * u * p * cy + p * p * dy;
+      const tx = 2 * u * (cx - sx) + 2 * p * (dx - cx);
+      const ty = 2 * u * (cy - sy) + 2 * p * (dy - cy);
+      return { x, y, angleDeg: (Math.atan2(ty, tx) * 180) / Math.PI };
+    };
+
+    const startTime = performance.now();
+    let sparkleStop = false;
+
+    function tickSparkles(now) {
+      if (sparkleStop) return;
+      const raw = Math.min(1, (now - startTime) / duration);
+      const eased = cubicBezierEase(0.4, 0, 0.2, 1, raw);
+      if (now - lastSparkleAt >= 58 && raw < 0.92) {
+        lastSparkleAt = now;
+        const pt = quadPt(eased);
+        spawnTrailSparkle(pt.x, pt.y);
+      }
+      if (raw < 1) requestAnimationFrame(tickSparkles);
+    }
+
+    if (supportsOffsetPath) {
+      plane.style.offsetPath = `path("M ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${dx.toFixed(1)} ${dy.toFixed(1)}")`;
+      plane.style.offsetRotate = 'auto 34deg';
+      const anim = plane.animate(
+        [
+          { offsetDistance: '0%', transform: 'scale(1.05)', opacity: 1 },
+          { offsetDistance: '72%', transform: 'scale(0.8)', opacity: 0.95 },
+          { offsetDistance: '100%', transform: 'scale(0.32)', opacity: 0 }
+        ],
+        { duration, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'forwards' }
+      );
+      requestAnimationFrame(tickSparkles);
+      anim.finished
+        .catch(() => {})
+        .finally(() => {
+          sparkleStop = true;
+          plane.remove();
+          resolve();
+        });
+      return;
+    }
+
+    // Smooth rAF bezier transform fallback (60fps)
+    function frame(now) {
+      const raw = Math.min(1, (now - startTime) / duration);
+      const p = cubicBezierEase(0.4, 0, 0.2, 1, raw);
+      const pt = quadPt(p);
+      const scale = 1.05 - 0.72 * p;
+      const opacity = raw < 0.72 ? 1 : Math.max(0, 1 - (raw - 0.72) / 0.28);
+      plane.style.transform = `translate3d(${(pt.x - 19).toFixed(1)}px, ${(pt.y - 19).toFixed(1)}px, 0) rotate(${(pt.angleDeg + 34).toFixed(1)}deg) scale(${scale.toFixed(2)})`;
+      plane.style.opacity = String(opacity);
+      if (now - lastSparkleAt >= 58 && raw < 0.92) {
+        lastSparkleAt = now;
+        spawnTrailSparkle(pt.x, pt.y);
+      }
+      if (raw < 1) {
+        requestAnimationFrame(frame);
+      } else {
+        plane.remove();
+        resolve();
+      }
+    }
+    requestAnimationFrame(frame);
+  });
+}
+
+function launchOfferCelebration() {
+  if (prefersReducedMotion()) return;
+  const plane = document.createElement('div');
+  plane.className = 'flying-paper-plane';
+  plane.innerHTML = '<img src="/assets/paper-plane.svg" alt="" />';
+  document.body.appendChild(plane);
+
+  const cx = window.innerWidth * 0.5;
+  const cy = window.innerHeight * 0.44;
+  const radius = Math.min(95, window.innerWidth * 0.16);
+  const duration = 950;
+  const start = performance.now();
+  let lastSparkle = 0;
+
+  function step(now) {
+    const t = Math.min(1, (now - start) / duration);
+    const theta = -Math.PI / 2 + t * Math.PI * 2.25;
+    const x = cx + (t - 0.5) * 160 + Math.cos(theta) * radius;
+    const y = cy + Math.sin(theta) * radius - t * 40;
+    const rot = (theta * 180) / Math.PI + 115;
+    const opacity = t < 0.8 ? 1 : Math.max(0, 1 - (t - 0.8) / 0.2);
+    plane.style.transform = `translate3d(${(x - 19).toFixed(1)}px, ${(y - 19).toFixed(1)}px, 0) rotate(${rot.toFixed(1)}deg) scale(${(1.15 - t * 0.3).toFixed(2)})`;
+    plane.style.opacity = String(opacity);
+    if (now - lastSparkle >= 60 && t < 0.85) {
+      lastSparkle = now;
+      spawnTrailSparkle(x, y);
+    }
+    if (t < 1) {
+      requestAnimationFrame(step);
+    } else {
+      plane.remove();
+      launchConfetti();
+    }
+  }
+  requestAnimationFrame(step);
+}
+
+async function triggerPaperPlaneApply({ job, sourceEl = null, cardEl = null, buttonEl = null, fromHero = false, onApplied = null }) {
+  if (!job || state.inFlightIds.has(job.id)) return;
+  state.inFlightIds.add(job.id);
+
+  // Synchronously open blank tab so popup blockers allow it
+  const blankTab = window.open('', '_blank');
+  if (blankTab) {
+    try { blankTab.opener = null; } catch (_) {}
+  }
+
+  if (!isValidHttpUrl(job.apply_url)) {
+    if (blankTab && !blankTab.closed) blankTab.close();
+    state.inFlightIds.delete(job.id);
+    openDrawer(job.id);
+    showToast('This link looks broken. View details.');
+    return;
+  }
+
+  if (cardEl) {
+    cardEl.classList.add('card-sent-glow');
+    setTimeout(() => cardEl.classList.remove('card-sent-glow'), 1800);
+  }
+  if (buttonEl) {
+    buttonEl.classList.remove('primary');
+    buttonEl.classList.add('is-sent');
+    buttonEl.textContent = 'Sent ✓';
+  }
+
+  if (prefersReducedMotion()) {
+    if (blankTab && !blankTab.closed) blankTab.location.href = job.apply_url;
+    else window.open(job.apply_url, '_blank', 'noopener,noreferrer');
+    state.inFlightIds.delete(job.id);
+  } else {
+    let sx = window.innerWidth * 0.5;
+    let sy = window.innerHeight * 0.5;
+    if (fromHero) {
+      const iso = document.querySelector('.hero-iso-img');
+      const r = iso && iso.offsetParent !== null ? iso.getBoundingClientRect() : sourceEl?.getBoundingClientRect();
+      if (r && r.width > 0) {
+        sx = iso && iso.offsetParent !== null ? r.left + r.width * 0.68 : r.left + r.width * 0.5;
+        sy = iso && iso.offsetParent !== null ? r.top + r.height * 0.22 : r.top + r.height * 0.5;
+      }
+    } else if (sourceEl) {
+      const r = sourceEl.getBoundingClientRect();
+      sx = r.left + r.width / 2;
+      sy = r.top + r.height / 2;
+    }
+    const dx = Math.max(window.innerWidth - 34, 48);
+    const dy = 24;
+    const cx = (sx + dx) * 0.5 - 35;
+    const cy = Math.min(sy, dy) - 105;
+
+    await flyPaperPlaneAlongArc({ sx, sy, cx, cy, dx, dy, duration: 900 });
+
+    if (blankTab && !blankTab.closed) blankTab.location.href = job.apply_url;
+    else window.open(job.apply_url, '_blank', 'noopener,noreferrer');
+    state.inFlightIds.delete(job.id);
+  }
+
+  try {
+    if (onApplied) {
+      await onApplied();
+    } else {
+      const existingApp = getAppForJob(job.id);
+      const nextStatus = existingApp && ['Assessment / OA', 'Interview', 'Offer'].includes(existingApp.status)
+        ? existingApp.status
+        : 'Applied';
+      await setJobStatus(job.id, nextStatus, { toast: 'Application on its way' });
+    }
+  } catch (_) {}
+
+  try {
+    const check = await api('/api/jobs/check-url', {
+      method: 'POST',
+      body: JSON.stringify({ job_id: job.id, url: job.apply_url })
+    });
+    if (check.expired) {
+      showToast(`${job.company} role closed — swapping in next live match.`);
+      await Promise.all([loadJobs(false), loadApplications()]);
+    }
+  } catch (_) {}
 }
 
 // ==========================================
@@ -597,6 +825,7 @@ function extractCityLabel(location) {
 
 function cleanPlainText(raw) {
   return String(raw || '')
+    .replace(/&nbsp;/gi, ' ')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&amp;/g, '&')
@@ -716,9 +945,20 @@ function updateSelectedCount() {
 
 function renderSkeletonCards(container, count = 6) {
   if (!container) return;
-  container.innerHTML = Array.from({ length: count })
-    .map(
-      () => `
+  const loaderHtml = `
+    <div class="plane-dotted-loader" aria-hidden="true">
+      <div class="plane-dotted-track">
+        <div class="plane-dotted-line"></div>
+        <img src="/assets/paper-plane.svg" alt="" class="plane-dotted-mover" />
+      </div>
+      <span class="muted small">Matching live UK roles...</span>
+    </div>
+  `;
+  container.innerHTML =
+    loaderHtml +
+    Array.from({ length: count })
+      .map(
+        () => `
       <div class="skeleton-card" aria-hidden="true">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div style="display:flex;gap:10px;align-items:center;flex:1;">
@@ -730,8 +970,8 @@ function renderSkeletonCards(container, count = 6) {
         <div style="display:flex;gap:6px;"><div class="skel" style="height:22px;width:96px;border-radius:999px;"></div><div class="skel" style="height:22px;width:72px;border-radius:999px;"></div></div>
         <div class="skel" style="height:34px;width:100%;border-radius:999px;margin-top:4px;"></div>
       </div>`
-    )
-    .join('');
+      )
+      .join('');
 }
 
 function getAppForJob(jobId) {
@@ -857,21 +1097,17 @@ function bindJobCardEvents(root) {
   });
 
   root.querySelectorAll('.btn-apply-now').forEach((btn) => {
-    btn.addEventListener('click', async (e) => {
+    btn.addEventListener('click', (e) => {
       e.stopPropagation();
       const job = state.jobs.find((j) => j.id === btn.dataset.jobId) || state.heroJobs.find((j) => j.id === btn.dataset.jobId);
-      if (job?.apply_url && isValidHttpUrl(job.apply_url)) {
-        window.open(job.apply_url, '_blank', 'noopener,noreferrer');
-      } else {
-        openDrawer(btn.dataset.jobId);
-        showToast('This link looks broken. View details.');
-        return;
-      }
-      btn.classList.remove('primary');
-      btn.classList.add('success', 'applied-state');
-      btn.textContent = '✓ Applied';
-      launchConfetti();
-      await setJobStatus(btn.dataset.jobId, 'Applied', { toast: 'Marked as applied' });
+      const cardEl = btn.closest('.job-card');
+      triggerPaperPlaneApply({
+        job,
+        sourceEl: btn,
+        cardEl,
+        buttonEl: btn,
+        fromHero: false
+      });
     });
   });
 }
@@ -879,6 +1115,16 @@ function bindJobCardEvents(root) {
 // ==========================================
 // LIVE AUTOMATED HERO FLOATING JOB CARDS
 // ==========================================
+
+const UK_HERO_LOC_RE = /\b(united kingdom|uk|england|scotland|wales|northern ireland|london|manchester|birmingham|edinburgh|glasgow|bristol|cambridge|oxford|leeds|brighton|belfast|sheffield|nottingham|newcastle|liverpool|cardiff|southampton|reading|guildford|bath|york|coventry|leicester|exeter|warwick|aberdeen|dundee|swansea|milton keynes)\b/i;
+const NON_UK_HERO_REGION_RE = /\b(americas|emea|apac|latam|usa|united states|u\.s\.|canada|toronto|vancouver|germany|berlin|munich|france|paris|netherlands|amsterdam|ireland|dublin|switzerland|zurich|spain|madrid|italy|milan|india|bangalore|bengaluru|singapore|australia|sydney|melbourne|tokyo|japan)\b|(?:^|[\s,/(-])(?:us|eu)(?:$|[\s,/)-])/i;
+
+function isUkHeroLocation(location = '') {
+  const loc = String(location || '').trim();
+  if (!loc) return false;
+  if (NON_UK_HERO_REGION_RE.test(loc)) return false;
+  return UK_HERO_LOC_RE.test(loc);
+}
 
 function selectHeroJobs(listJobs = [], serverHeroJobs = []) {
   const merged = new Map();
@@ -891,6 +1137,7 @@ function selectHeroJobs(listJobs = [], serverHeroJobs = []) {
       if (isClientJobExpired(j)) return false;
       const age = getJobAgeDaysClient(j.posted_at || j.fetched_at);
       if (age !== null && age > 60) return false;
+      if (!isUkHeroLocation(j.location)) return false;
       return isValidHttpUrl(j.apply_url);
     })
     .map((j) => {
@@ -914,7 +1161,7 @@ function selectHeroJobs(listJobs = [], serverHeroJobs = []) {
     if (!companies.has(key)) {
       companies.add(key);
       chosen.push(job);
-      if (chosen.length >= 4) break;
+      if (chosen.length >= 3) break;
     }
   }
   if (chosen.length < Math.min(3, eligible.length)) {
@@ -964,39 +1211,40 @@ function renderHeroFloatingCards(heroJobs) {
         const dotClass = dotClassForVisa(job.visa_signal);
         const city = extractCityLabel(job.location);
         const sponsor = shortSponsorText(job.visa_signal);
-        const salary = getSalaryLabel(job.salary);
         const postedRel = formatRelativeDate(job.posted_at || job.fetched_at);
         const closingSoon = isClosingSoon(job);
         const enterCls = animateIncoming && !prevSet.has(job.id) ? ' fc-entering' : '';
 
         return `
-          <div class="fc-slot fc-pos-${idx}${enterCls}" data-hero-id="${escapeHtml(job.id)}">
-            <a class="floating-card hero-job-link"
-               href="${escapeHtml(job.apply_url)}"
-               target="_blank"
-               rel="noopener noreferrer"
-               data-job-id="${escapeHtml(job.id)}"
-               aria-label="${escapeHtml(job.company)} — ${escapeHtml(job.title)} (${job.match?.score || 0}% match, opens application page)">
-              <div class="fc-head">
-                <div class="fc-title-group">
-                  <span class="fc-dot ${dotClass}" aria-hidden="true"></span>
-                  <div>
-                    <strong>${escapeHtml(job.company)} · ${escapeHtml(job.title)}</strong>
-                    <span>${escapeHtml(city)} · ${escapeHtml(sponsor)}${salary ? ` · ${escapeHtml(salary)}` : ''}</span>
-                  </div>
-                </div>
-                <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
-                  <span class="fc-ring">${job.match?.score || 0}%</span>
-                  <span class="fc-ext" aria-hidden="true">↗</span>
+          <a class="floating-card hero-job-link fc-pos-${idx}${enterCls}"
+             href="${escapeHtml(job.apply_url)}"
+             target="_blank"
+             rel="noopener noreferrer"
+             data-job-id="${escapeHtml(job.id)}"
+             data-hero-id="${escapeHtml(job.id)}"
+             title="${escapeHtml(job.title)}"
+             aria-label="${escapeHtml(job.title)} at ${escapeHtml(job.company)}, ${escapeHtml(city)} (${job.match?.score || 0}% match, opens application page)">
+            <div class="fc-head">
+              <div class="fc-title-group">
+                <span class="fc-dot ${dotClass}" aria-hidden="true"></span>
+                <div style="min-width:0;flex:1;">
+                  <div class="fc-title">${escapeHtml(job.title)}</div>
+                  <span class="fc-subline">${escapeHtml(job.company)} · ${escapeHtml(city)} · ${escapeHtml(sponsor)}</span>
                 </div>
               </div>
-              <div class="fc-meta-row">
+              <div class="fc-right-badges">
+                <span class="fc-ring">${job.match?.score || 0}%</span>
+                <span class="fc-ext" aria-hidden="true">↗</span>
+              </div>
+            </div>
+            <div class="fc-footer-row">
+              <div class="fc-meta-left">
                 <span>Posted ${escapeHtml(postedRel)}</span>
                 ${closingSoon ? '<span class="fc-badge fc-urgent">Closing soon</span>' : ''}
               </div>
-            </a>
-            <button type="button" class="fc-details-btn" data-hero-details="${escapeHtml(job.id)}" aria-label="View details for ${escapeHtml(job.title)}">Details</button>
-          </div>
+              <span role="button" tabindex="0" class="fc-details-link" data-hero-details="${escapeHtml(job.id)}" aria-label="View details for ${escapeHtml(job.title)}">Details</span>
+            </div>
+          </a>
         `;
       })
       .join('');
@@ -1004,49 +1252,45 @@ function renderHeroFloatingCards(heroJobs) {
     state.displayedHeroIds = nextIds;
 
     root.querySelectorAll('.hero-job-link').forEach((link) => {
-      link.addEventListener('click', async (e) => {
-        const jobId = link.dataset.jobId;
-        const job = heroJobs.find((j) => j.id === jobId);
-        if (!job || !isValidHttpUrl(job.apply_url)) {
+      link.addEventListener('click', (e) => {
+        if (e.target.closest('.fc-details-link')) {
           e.preventDefault();
-          if (job) openDrawer(job.id);
-          showToast('This link looks broken. View details.');
           return;
         }
-        const existingApp = getAppForJob(job.id);
-        const nextStatus = existingApp && ['Assessment / OA', 'Interview', 'Offer'].includes(existingApp.status)
-          ? existingApp.status
-          : 'Applied';
-        launchConfetti();
-        await setJobStatus(job.id, nextStatus, { toast: `Marked as ${nextStatus} · Opened ${job.company}` });
-
-        // Asynchronous link health verify: if 404/410 detected, auto-remove & swap in next job
-        try {
-          const check = await api('/api/jobs/check-url', {
-            method: 'POST',
-            body: JSON.stringify({ job_id: job.id, url: job.apply_url })
-          });
-          if (check.expired) {
-            showToast(`${job.company} role closed — swapping in next live match.`);
-            await loadJobs(false);
-            await loadApplications();
-          }
-        } catch (_) {}
+        e.preventDefault();
+        const jobId = link.dataset.jobId;
+        const job = heroJobs.find((j) => j.id === jobId);
+        triggerPaperPlaneApply({
+          job,
+          sourceEl: link,
+          cardEl: link,
+          fromHero: true
+        });
+      });
+      link.addEventListener('keydown', (e) => {
+        if (e.key === ' ' && !e.target.closest('.fc-details-link')) {
+          e.preventDefault();
+          link.click();
+        }
       });
     });
 
-    root.querySelectorAll('.fc-details-btn').forEach((btn) => {
-      btn.addEventListener('click', (e) => {
+    root.querySelectorAll('.fc-details-link').forEach((el) => {
+      const triggerDetails = (e) => {
         e.preventDefault();
         e.stopPropagation();
-        openDrawer(btn.dataset.heroDetails);
+        openDrawer(el.dataset.heroDetails);
+      };
+      el.addEventListener('click', triggerDetails);
+      el.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') triggerDetails(e);
       });
     });
   };
 
   if (removedIds.length > 0 && !prefersReducedMotion()) {
     removedIds.forEach((id) => {
-      root.querySelector(`.fc-slot[data-hero-id="${CSS.escape(id)}"]`)?.classList.add('fc-leaving');
+      root.querySelector(`.floating-card[data-hero-id="${CSS.escape(id)}"]`)?.classList.add('fc-leaving');
     });
     state.heroSwapTimer = setTimeout(() => drawCards(true), 260);
   } else {
@@ -1318,7 +1562,7 @@ function renderDrawerPipeline(jobId, activeStatus) {
     btn.classList.toggle('current', i === idx);
     btn.onclick = async () => {
       await setJobStatus(jobId, btn.dataset.pipe, { toast: `Moved to ${btn.dataset.pipe}` });
-      if (btn.dataset.pipe === 'Offer') launchConfetti();
+      if (btn.dataset.pipe === 'Offer') launchOfferCelebration();
       renderDrawerPipeline(jobId, btn.dataset.pipe);
     };
   });
@@ -1396,11 +1640,17 @@ function openDrawer(jobId) {
     closeDrawer();
     openStudio(job.id);
   };
-  $('drawerApplyBtn').onclick = async () => {
-    if (job.apply_url && job.apply_url.startsWith('http')) window.open(job.apply_url, '_blank', 'noopener');
-    launchConfetti();
-    await setJobStatus(job.id, 'Applied', { toast: 'Marked as applied' });
-    renderDrawerPipeline(job.id, 'Applied');
+  $('drawerApplyBtn').onclick = () => {
+    const btn = $('drawerApplyBtn');
+    triggerPaperPlaneApply({
+      job,
+      sourceEl: btn,
+      buttonEl: btn,
+      onApplied: async () => {
+        await setJobStatus(job.id, 'Applied', { toast: 'Application on its way' });
+        renderDrawerPipeline(job.id, 'Applied');
+      }
+    });
   };
 
   $('drawerBackdrop').classList.remove('hidden');
@@ -1781,7 +2031,7 @@ function renderTrackerTable(filteredApps) {
     upgradeSelect(sel, true);
     sel.addEventListener('change', async () => {
       await setJobStatus(sel.dataset.jobId, sel.value, { toast: `Moved to ${sel.value}` });
-      if (sel.value === 'Offer') launchConfetti();
+      if (sel.value === 'Offer') launchOfferCelebration();
     });
   });
 
@@ -1905,7 +2155,7 @@ function renderTrackerBoard(apps) {
       state.dragJobId = null;
       await setJobStatus(movedId, newStage, { toast: `Moved to ${newStage}` });
       if (newStage === 'Offer') {
-        launchConfetti();
+        launchOfferCelebration();
         showToast('Congratulations on the Offer!', 'success');
       }
     });
@@ -2425,11 +2675,22 @@ function wireEvents() {
     if (state.activeStudioJobId) openStudio(state.activeStudioJobId, true);
   });
   $('btnSaveApplication').addEventListener('click', () => saveActiveApplication());
-  $('btnStudioApplyNow').addEventListener('click', async () => {
+  $('btnStudioApplyNow').addEventListener('click', () => {
+    const btn = $('btnStudioApplyNow');
     const url = $('studioApplyLink').href;
-    if (url && url !== '#') window.open(url, '_blank', 'noopener');
-    launchConfetti();
-    await saveActiveApplication('Applied');
+    const job =
+      state.jobs.find((j) => j.id === state.activeStudioJobId) ||
+      state.heroJobs.find((j) => j.id === state.activeStudioJobId) ||
+      { id: state.activeStudioJobId, company: $('studioJobMeta').textContent.split('·')[0].trim(), apply_url: url };
+    triggerPaperPlaneApply({
+      job,
+      sourceEl: btn,
+      buttonEl: btn,
+      onApplied: async () => {
+        await saveActiveApplication('Applied');
+        showToast('Application on its way', 'success');
+      }
+    });
   });
   $('btnCopyCoverLetter').addEventListener('click', () => {
     navigator.clipboard?.writeText($('appCoverLetter').value);
@@ -2472,29 +2733,36 @@ function wireEvents() {
     await loadApplications();
     showToast('Draft saved', 'success');
   });
-  $('qaLaunchAndApply').addEventListener('click', async () => {
+  $('qaLaunchAndApply').addEventListener('click', () => {
     if (!state.qaJob) return;
-    if (state.qaJob.apply_url?.startsWith('http')) window.open(state.qaJob.apply_url, '_blank', 'noopener');
-    await api('/api/applications', {
-      method: 'POST',
-      body: JSON.stringify({
-        job_id: state.qaJob.id,
-        status: 'Applied',
-        deadline: $('qaDeadline').value,
-        notes: $('qaNotes').value.trim(),
-        cover_letter: $('qaCoverLetter').value
-      })
+    const btn = $('qaLaunchAndApply');
+    const qaJob = state.qaJob;
+    triggerPaperPlaneApply({
+      job: qaJob,
+      sourceEl: btn,
+      buttonEl: btn,
+      onApplied: async () => {
+        await api('/api/applications', {
+          method: 'POST',
+          body: JSON.stringify({
+            job_id: qaJob.id,
+            status: 'Applied',
+            deadline: $('qaDeadline').value,
+            notes: $('qaNotes').value.trim(),
+            cover_letter: $('qaCoverLetter').value
+          })
+        });
+        await loadApplications();
+        await loadJobs(false);
+        showToast('Application on its way', 'success');
+        if (state.batchIndex < state.batchQueue.length - 1) {
+          state.batchIndex++;
+          await loadQuickApplyItem();
+        } else {
+          $('applyModal').classList.add('hidden');
+        }
+      }
     });
-    await loadApplications();
-    await loadJobs(false);
-    launchConfetti();
-    showToast('Marked as applied', 'success');
-    if (state.batchIndex < state.batchQueue.length - 1) {
-      state.batchIndex++;
-      await loadQuickApplyItem();
-    } else {
-      $('applyModal').classList.add('hidden');
-    }
   });
   $('qaPrevRole').addEventListener('click', () => {
     if (state.batchIndex > 0) {
