@@ -58,6 +58,8 @@ test('jobs filtering supports role, level, visa type, location, and exclude filt
   const internData = await internRes.json();
   assert.ok(internData.jobs.some((j) => j.internship_type === 'Summer Internship'));
   assert.ok(internData.jobs.some((j) => j.internship_type === 'Internship'));
+  assert.ok(Array.isArray(internData.jobs[0].match.missingSkills));
+  assert.ok('London' in internData.cityCounts && 'Glasgow' in internData.cityCounts);
 });
 
 test('custom job import, application preparation, tracker CRUD, and CSV export work end-to-end', async () => {

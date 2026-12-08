@@ -302,6 +302,10 @@ async function fetchReed(settings, { query = '', location = 'London' }) {
   );
 }
 
+function daysAgoIso(days) {
+  return new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+}
+
 /**
  * Curated offline/fallback sample roles spanning multiple tracks & visa types so the UI is immediately testable
  * even without network connectivity.
@@ -314,11 +318,11 @@ export function getSeedFallbackJobs() {
       title: 'Software Engineer Intern (Summer 2027)',
       company: 'Monzo',
       location: 'London, UK (Hybrid)',
-      description: 'Join Monzo core platform engineering teams for a 12-week paid summer internship in London. Student Visa holders welcome during university summer vacation; high performers considered for Skilled Worker sponsored graduate return offers.',
+      description: 'Join Monzo core platform engineering teams for a 12-week paid summer internship in London using Go, Microservices, Kubernetes, Docker, and REST APIs. Student Visa holders welcome during university summer vacation; high performers considered for Skilled Worker sponsored graduate return offers.',
       applyUrl: 'https://monzo.com/careers',
-      tags: ['Go', 'Microservices', 'Backend', 'Internship'],
-      postedAt: '2026-12-01',
-      salary: 'Competitive',
+      tags: ['Go', 'Microservices', 'Kubernetes', 'Internship'],
+      postedAt: daysAgoIso(1),
+      salary: '',
       boardSponsorsUk: 'yes'
     },
     {
@@ -327,10 +331,10 @@ export function getSeedFallbackJobs() {
       title: 'Quantitative Research & ML Graduate Programme 2027',
       company: 'G-Research',
       location: 'London, UK',
-      description: 'Build large-scale machine learning models and quantitative strategies on petabyte datasets. Skilled Worker visa sponsorship is provided for eligible international graduates alongside relocation support.',
+      description: 'Build large-scale machine learning models and quantitative strategies on petabyte datasets with Python, C++, PyTorch, and Rust. Skilled Worker visa sponsorship is provided for eligible international graduates alongside relocation support.',
       applyUrl: 'https://www.gresearch.com/careers/',
       tags: ['Python', 'C++', 'PyTorch', 'Machine Learning', 'Quant'],
-      postedAt: '2026-12-03',
+      postedAt: daysAgoIso(2),
       salary: '£90,000+ Base + Bonus',
       boardSponsorsUk: 'yes'
     },
@@ -339,12 +343,12 @@ export function getSeedFallbackJobs() {
       source: 'Starter Feed',
       title: 'Associate Product Manager / Digital Product Intern (2027)',
       company: 'American Express',
-      location: 'London, UK (Hybrid)',
-      description: 'Shape digital payment experiences across web and mobile products. Work closely with engineering, design, and analytics stakeholders. Visa sponsorship considerations depend on cohort eligibility.',
+      location: 'London / Brighton, UK (Hybrid)',
+      description: 'Shape digital payment experiences across web and mobile products using Analytics, SQL, and React. Visa sponsorship considerations depend on cohort eligibility.',
       applyUrl: 'https://aexp.eightfold.ai/careers',
       tags: ['Product Management', 'FinTech', 'Analytics'],
-      postedAt: '2026-12-02',
-      salary: 'Competitive',
+      postedAt: daysAgoIso(5),
+      salary: '',
       boardSponsorsUk: 'yes'
     },
     {
@@ -352,11 +356,11 @@ export function getSeedFallbackJobs() {
       source: 'Starter Feed',
       title: 'Data, Technology & Transformation Graduate Consultant',
       company: 'FTI Consulting',
-      location: 'London, UK',
-      description: 'Advise global clients on cloud architecture, data analytics, AI governance, and technology transformation. Skilled Worker visa sponsorship available for strong STEM and business graduates.',
+      location: 'London / Birmingham, UK',
+      description: 'Advise global clients on AWS cloud architecture, data analytics, AI governance, and technology transformation. Skilled Worker visa sponsorship available for strong STEM and business graduates.',
       applyUrl: 'https://www.fticonsulting.com/careers',
-      tags: ['Tech Consulting', 'Data', 'SQL', 'Python', 'Cloud'],
-      postedAt: '2026-11-29',
+      tags: ['Tech Consulting', 'AWS', 'SQL', 'Python', 'Cloud'],
+      postedAt: daysAgoIso(6),
       salary: '£42,000+',
       boardSponsorsUk: 'yes'
     },
@@ -365,11 +369,11 @@ export function getSeedFallbackJobs() {
       source: 'Starter Feed',
       title: '2027 Graduate Software Developer (Python / Java / Frontend)',
       company: 'Revolut',
-      location: 'London, UK (Remote-Flexible)',
-      description: 'Work on high-throughput global financial infrastructure. Visa sponsorship available for exceptional graduate engineers.',
+      location: 'London / Leeds, UK (Remote-Flexible)',
+      description: 'Work on high-throughput global financial infrastructure with Python, Java, TypeScript, and Kubernetes. Visa sponsorship available for exceptional graduate engineers.',
       applyUrl: 'https://www.revolut.com/careers/',
       tags: ['Python', 'Java', 'TypeScript', 'FinTech'],
-      postedAt: '2026-12-04',
+      postedAt: daysAgoIso(2),
       salary: '£55,000+',
       boardSponsorsUk: 'yes'
     },
@@ -378,11 +382,11 @@ export function getSeedFallbackJobs() {
       source: 'Starter Feed',
       title: 'Data Science & Technology Summer Intern',
       company: 'Financial Conduct Authority (FCA)',
-      location: 'London / Edinburgh, UK',
+      location: 'Edinburgh / Glasgow, UK',
       description: 'Apply data science and Python/SQL analytics to supervise UK financial markets. Candidates must check cohort right-to-work requirements prior to applying.',
       applyUrl: 'https://www.fca.org.uk/careers',
       tags: ['Data Science', 'Python', 'SQL', 'Regulatory Tech'],
-      postedAt: '2026-12-01',
+      postedAt: daysAgoIso(7),
       salary: '£26,000 pro-rata',
       boardSponsorsUk: 'unknown'
     },
@@ -392,10 +396,10 @@ export function getSeedFallbackJobs() {
       title: 'Software Engineering Industrial Placement (12-Month Internship)',
       company: 'Arm',
       location: 'Cambridge / Manchester, UK',
-      description: 'Join Arm engineering teams for a 12-month Year in Industry internship working on compilers, systems software, and AI tooling. Open to students on UK degree programmes with placement year eligibility.',
+      description: 'Join Arm engineering teams for a 12-month Year in Industry internship working on compilers, Embedded systems, C++, Python, and Rust tooling. Open to students on UK degree programmes with placement year eligibility.',
       applyUrl: 'https://careers.arm.com/',
       tags: ['C++', 'Python', 'Embedded', 'Year in Industry'],
-      postedAt: '2026-12-04',
+      postedAt: daysAgoIso(3),
       salary: '£28,000+',
       boardSponsorsUk: 'yes'
     },
@@ -404,11 +408,11 @@ export function getSeedFallbackJobs() {
       source: 'Starter Feed',
       title: 'Off-Cycle Quantitative Developer Internship (6 Months)',
       company: 'Jane Street',
-      location: 'London, UK',
-      description: 'Work alongside traders and engineers on functional programming, low-latency systems, and quantitative infrastructure. Full visa sponsorship and relocation support provided for international interns.',
+      location: 'London / Bristol, UK',
+      description: 'Work alongside traders and engineers on OCaml functional programming, low-latency systems, C++, and quantitative infrastructure. Full visa sponsorship and relocation support provided for international interns.',
       applyUrl: 'https://www.janestreet.com/join-jane-street/',
       tags: ['OCaml', 'Python', 'C++', 'Quant', 'Off-Cycle'],
-      postedAt: '2026-12-05',
+      postedAt: daysAgoIso(1),
       salary: 'Competitive',
       boardSponsorsUk: 'yes'
     }

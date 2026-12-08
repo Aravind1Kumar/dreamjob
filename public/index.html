@@ -19,6 +19,8 @@
 <body>
   <div class="bg-glow bg-glow-1" aria-hidden="true"></div>
   <div class="bg-glow bg-glow-2" aria-hidden="true"></div>
+  <canvas id="confettiCanvas" class="confetti-canvas hidden" aria-hidden="true"></canvas>
+  <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 
   <header class="topbar">
     <div class="brand">
@@ -36,7 +38,7 @@
       <button class="tab" data-tab="profile">My CV &amp; Profile</button>
     </nav>
 
-    <!-- 3. VISA JOURNEY STEPPER + POPOVER -->
+    <!-- 8. VISA STEPPER -->
     <div class="visa-journey-wrap">
       <div class="visa-journey" id="visaJourney" aria-label="Visa Journey Stepper">
         <button type="button" class="vj-step active" data-stage="student" aria-expanded="false">
@@ -71,14 +73,15 @@
 
   <!-- TAB 1: BROWSE JOBS -->
   <section id="tab-discover" class="tab-panel active">
-    <!-- 1 & 2. TIGHT FULL-WIDTH HERO WITH VIDEO, LEFT GRADIENT & SEARCH BAR -->
-    <div class="hero-full">
+    <!-- 7. NIGHT-TO-DAWN HERO -->
+    <div class="hero-full" id="heroSection">
       <video class="hero-video" autoplay loop muted playsinline poster="/assets/hero-bg.jpg" id="heroVideo">
         <source src="/assets/hero.mp4" type="video/mp4" />
         <source src="/assets/hero-loop.mp4" type="video/mp4" />
       </video>
       <img src="/assets/hero-bg.jpg" alt="" class="hero-poster-fallback" id="heroPosterImg" />
       <div class="hero-overlay"></div>
+      <div class="hero-dawn-overlay" id="heroDawnOverlay" aria-hidden="true"></div>
 
       <div class="hero-container">
         <div class="hero-badge">
@@ -90,16 +93,16 @@
           Visa-sponsored roles, graduate schemes and internships, matched to your CV.
         </p>
 
-        <!-- 5. PROMINENT SEARCH BAR WITH CUSTOM VISA DROPDOWN & ALIGNED LABELS -->
+        <!-- 1. LIVE SEARCH BAR -->
         <div class="hero-search-bar">
           <div class="hs-field">
-            <label for="fQuery">Role or Skill</label>
-            <input id="fQuery" type="text" placeholder="Software, Quant, Product, Data..." />
+            <label for="fQuery">Role or Skill <kbd class="kbd-hint">/</kbd></label>
+            <input id="fQuery" type="text" placeholder="Software, Quant, Product, Data..." autocomplete="off" />
           </div>
 
           <div class="hs-field">
             <label for="fLocation">Location</label>
-            <input id="fLocation" type="text" placeholder="London, Manchester, Remote..." />
+            <input id="fLocation" type="text" placeholder="London, Manchester, Remote..." autocomplete="off" />
           </div>
 
           <div class="hs-field">
@@ -133,12 +136,12 @@
           </div>
         </div>
 
-        <!-- 4. THREE GLASS STAT PILLS + GHOST SYNC BUTTON -->
+        <!-- STATS PILLS + YOUR DAWN METER + GHOST SYNC BUTTON -->
         <div class="hero-bottom-bar">
           <div class="hero-stats">
             <div class="stat-pill">
               <span class="sp-icon" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
                 </svg>
               </span>
@@ -148,28 +151,47 @@
 
             <div class="stat-pill">
               <span class="sp-icon" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
                 </svg>
               </span>
               <strong class="h-stat-num" id="statCountSponsored" data-target="0">0</strong>
-              <span class="h-stat-lbl">Sponsored Roles</span>
+              <span class="h-stat-lbl">Sponsored</span>
             </div>
 
             <div class="stat-pill">
               <span class="sp-icon" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/>
                 </svg>
               </span>
               <strong class="h-stat-num" id="statCountCompanies" data-target="0">0</strong>
               <span class="h-stat-lbl">Companies</span>
             </div>
+
+            <!-- 7. YOUR DAWN PROGRESS BAR -->
+            <div class="stat-pill dawn-pill" title="Save, apply, and progress applications to bring the sunrise">
+              <span class="sp-icon" style="color:var(--gold);" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M12 2v4"/><path d="m4.93 10.93 1.41 1.41"/><path d="M2 18h2"/><path d="M20 18h2"/><path d="m19.07 10.93-1.41 1.41"/><path d="M22 22H2"/><path d="m8 18 4-4 4 4"/>
+                </svg>
+              </span>
+              <span class="h-stat-lbl">Your dawn</span>
+              <div class="dawn-track" aria-hidden="true">
+                <div class="dawn-fill" id="dawnFill" style="width:0%"></div>
+              </div>
+              <strong class="h-stat-num" id="dawnPct">0%</strong>
+            </div>
           </div>
 
           <div class="actions-row">
             <button class="btn ghost small" id="btnOpenImportModal">+ Add Job Link</button>
-            <button class="btn ghost small" id="btnSyncJobs">Sync Live Jobs</button>
+            <button class="btn ghost small" id="btnSyncJobs">
+              <svg class="plane-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/>
+              </svg>
+              <span id="syncBtnLabel">Sync Live Jobs</span>
+            </button>
           </div>
         </div>
       </div>
@@ -224,7 +246,7 @@
 
       <div id="syncStatusBanner" class="banner hidden"></div>
 
-      <!-- INTERACTIVE CATEGORY CARDS WITH GOLD ACTIVE BORDER -->
+      <!-- 2. CATEGORY CARDS -->
       <div class="category-cards" id="categoryCards">
         <button class="cat-card active" type="button" data-section="graduate">
           <video class="cat-hover-video" muted loop playsinline preload="none">
@@ -287,12 +309,12 @@
         </button>
       </div>
 
-      <!-- TOOLBAR: RESULTS COUNT + LIST / MAP TOGGLE -->
+      <!-- 3. TOOLBAR: LIVE COUNT + RESET + LIST / MAP TOGGLE -->
       <div class="results-meta">
         <div class="actions-row">
           <span id="resultsCount">Loading roles...</span>
           <button class="btn ghost small" id="btnShowAllSections" type="button">Show All</button>
-          <button class="btn ghost small" id="btnResetFilters" type="button">Reset</button>
+          <button class="btn ghost small" id="btnResetFilters" type="button">Reset filters</button>
         </div>
 
         <div class="actions-row">
@@ -338,13 +360,13 @@
         </div>
       </div>
 
-      <!-- MAP VIEW -->
+      <!-- MAP VIEW (8 PULSING UK CITY PINS) -->
       <div id="mapViewContainer" class="map-layout hidden">
         <div class="card uk-map-card">
           <div class="card-title-row">
             <div>
               <h3>UK Opportunity Map</h3>
-              <p class="muted small">Click any glowing city pin to filter roles.</p>
+              <p class="muted small">Click any pulsing city pin to filter roles.</p>
             </div>
             <button class="btn ghost small" id="btnClearMapCity" type="button">All Cities</button>
           </div>
@@ -615,7 +637,7 @@
     </div>
   </footer>
 
-  <!-- RIGHT-SIDE PREVIEW DRAWER -->
+  <!-- 5 & 6. RIGHT-SIDE PREVIEW DRAWER WITH 4-STEP PIPELINE -->
   <div id="drawerBackdrop" class="drawer-backdrop hidden"></div>
   <aside id="jobDrawer" class="drawer hidden" aria-label="Role Details Preview">
     <div class="drawer-header">
@@ -630,6 +652,17 @@
     </div>
 
     <div class="drawer-body">
+      <!-- 6. 4-STEP APPLICATION PIPELINE -->
+      <div class="drawer-section" style="margin-top:0;margin-bottom:14px;">
+        <h4>Application Pipeline</h4>
+        <div class="pipeline-stepper" id="drawerPipeline">
+          <button type="button" class="pipe-step" data-pipe="Saved">Saved</button>
+          <button type="button" class="pipe-step" data-pipe="Applied">Applied</button>
+          <button type="button" class="pipe-step" data-pipe="Interview">Interview</button>
+          <button type="button" class="pipe-step" data-pipe="Offer">Offer</button>
+        </div>
+      </div>
+
       <div class="drawer-score-card">
         <div id="drawerScoreRing"></div>
         <div>
@@ -639,11 +672,17 @@
         </div>
       </div>
 
-      <div class="badges" id="drawerBadges"></div>
+      <div class="drawer-section">
+        <h4>Visa &amp; Sponsorship Details</h4>
+        <div class="badges" id="drawerBadges"></div>
+        <p id="drawerVisaInfo" class="muted small"></p>
+      </div>
 
       <div class="drawer-section">
-        <h4>Matched Skills</h4>
-        <div class="badges" id="drawerSkills"></div>
+        <h4>Skills Match</h4>
+        <div class="badges" id="drawerMatchedSkills"></div>
+        <div class="badges" id="drawerMissingSkills" style="margin-top:6px;"></div>
+        <p id="drawerSkillTip" class="muted small hidden" style="margin-top:4px;"></p>
       </div>
 
       <div class="drawer-section">
@@ -653,9 +692,8 @@
     </div>
 
     <div class="drawer-footer">
-      <button class="btn secondary" id="drawerSaveBtn">Save</button>
       <button class="btn secondary" id="drawerTailorBtn">Tailor CV</button>
-      <button class="btn primary" id="drawerApplyBtn">Apply Now ↗</button>
+      <button class="btn primary" id="drawerApplyBtn">Apply ↗</button>
     </div>
   </aside>
 
@@ -714,7 +752,7 @@
         </div>
         <div class="actions-row">
           <button class="btn secondary" id="qaSaveDraft">Save Draft</button>
-          <button class="btn success" id="qaLaunchAndApply">Open Apply Portal &amp; Mark Applied ↗</button>
+          <button class="btn primary" id="qaLaunchAndApply">Open Apply Portal &amp; Mark Applied ↗</button>
         </div>
       </div>
     </div>

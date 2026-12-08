@@ -267,6 +267,13 @@ export function evaluateJobExpiration({ title = '', description = '', closingDat
   };
 }
 
+const COMMON_JOB_SKILLS = [
+  'Python', 'TypeScript', 'JavaScript', 'Java', 'C++', 'Go', 'OCaml', 'Rust', 'SQL',
+  'React', 'Node.js', 'PyTorch', 'TensorFlow', 'scikit-learn', 'Kubernetes', 'Docker',
+  'AWS', 'Cloud', 'Machine Learning', 'Data Science', 'Embedded', 'Microservices',
+  'Analytics', 'Product Management', 'FinTech', 'REST APIs', 'Git'
+];
+
 /**
  * Compute transparent 0-100 match score between a job and candidate profile + query filters.
  */
@@ -275,6 +282,7 @@ export function scoreJob(job, profile, filters = {}) {
   const reasons = [];
   const warnings = [];
   const matchedSkills = [];
+  const missingSkills = [];
 
   const title = (job.title || '').toLowerCase();
   const desc = (job.description || '').toLowerCase();
@@ -282,6 +290,7 @@ export function scoreJob(job, profile, filters = {}) {
 
   // 1. Skill overlap (up to +25)
   const skills = Array.isArray(profile.skills) ? profile.skills : [];
+  const ownedLower = new Set(skills.map((s) => s.trim().toLowerCase()).filter(Boolean));
   for (const skill of skills) {
     const s = skill.trim().toLowerCase();
     if (!s) continue;
@@ -291,6 +300,17 @@ export function scoreJob(job, profile, filters = {}) {
       matchedSkills.push(skill);
     }
   }
+
+  for (const candidateSkill of COMMON_JOB_SKILLS) {
+    const lower = candidateSkill.toLowerCase();
+    if (ownedLower.has(lower)) continue;
+    const escaped = lower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, 'i');
+    if (regex.test(fullText) && missingSkills.length < 6) {
+      missingSkills.push(candidateSkill);
+    }
+  }
+
   if (matchedSkills.length > 0) {
     const skillPts = Math.min(25, matchedSkills.length * 5);
     score += skillPts;
@@ -344,5 +364,5 @@ export function scoreJob(job, profile, filters = {}) {
   }
 
   score = Math.max(5, Math.min(99, score));
-  return { score, reasons, warnings, matchedSkills };
+  return { score, reasons, warnings, matchedSkills, missingSkills };
 }

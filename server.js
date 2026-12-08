@@ -56,23 +56,27 @@ function safeParse(str, fallback) {
 export function createAppServer({ dbPath, port = Number(process.env.PORT) || 3456 } = {}) {
   const db = initDb(dbPath);
 
-  // Ensure active starter roles exist on fresh or early databases
+  // Keep starter roles up to date on startup without disturbing user applications or synced/custom jobs
   const insertSeed = db.prepare(`
-    INSERT OR IGNORE INTO jobs (
+    INSERT INTO jobs (
       id, external_id, source, title, company, location, country, work_mode,
       role_category, level, visa_signal, visa_notes, salary, apply_url,
       description, tags_json, posted_at, closing_date, is_custom
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+    ON CONFLICT(id) DO UPDATE SET
+      location = excluded.location,
+      salary = excluded.salary,
+      description = excluded.description,
+      tags_json = excluded.tags_json,
+      posted_at = excluded.posted_at
   `);
-  if (db.prepare('SELECT COUNT(*) AS c FROM jobs').get().c < 8) {
-    for (const j of getSeedFallbackJobs().filter((item) => !item.is_expired)) {
-      insertSeed.run(
-        j.id, j.external_id, j.source, j.title, j.company, j.location, j.country,
-        j.work_mode, j.role_category, j.level, j.visa_signal, j.visa_notes,
-        j.salary, j.apply_url, j.description, JSON.stringify(j.tags), j.posted_at,
-        j.closing_date || ''
-      );
-    }
+  for (const j of getSeedFallbackJobs().filter((item) => !item.is_expired)) {
+    insertSeed.run(
+      j.id, j.external_id, j.source, j.title, j.company, j.location, j.country,
+      j.work_mode, j.role_category, j.level, j.visa_signal, j.visa_notes,
+      j.salary, j.apply_url, j.description, JSON.stringify(j.tags), j.posted_at,
+      j.closing_date || ''
+    );
   }
 
   const server = http.createServer(async (req, res) => {
@@ -281,7 +285,7 @@ export function createAppServer({ dbPath, port = Number(process.env.PORT) || 345
           otherInternships: baseFiltered.filter((j) => j.internship_type === 'Internship').length
         };
 
-        const ukCities = ['London', 'Manchester', 'Edinburgh', 'Cambridge', 'Oxford', 'Bristol', 'Birmingham', 'Glasgow', 'Belfast', 'Leeds'];
+        const ukCities = ['London', 'Manchester', 'Birmingham', 'Edinburgh', 'Leeds', 'Bristol', 'Cambridge', 'Glasgow'];
         const cityCounts = {};
         for (const city of ukCities) {
           const lc = city.toLowerCase();
