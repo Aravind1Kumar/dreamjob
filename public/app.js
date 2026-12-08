@@ -26,7 +26,8 @@ const state = {
   displayedHeroIds: [],
   lastExpiryCheckAt: Date.now(),
   heroSwapTimer: null,
-  inFlightIds: new Set()
+  inFlightIds: new Set(),
+  pendingHeroApply: null
 };
 
 const VISA_STAGE_INFO = {
@@ -48,7 +49,7 @@ const VISA_STAGE_INFO = {
     desc: 'Gives eligible UK graduates 2 years (3 for PhD) of unrestricted work authorization while transitioning into a sponsored role.',
     cta: 'Show Graduate Roles',
     action: () => {
-      setVisaValue('Any', 'Any Visa');
+      setVisaValue('Any', 'Any visa');
       setActiveSection('graduate');
     }
   },
@@ -641,10 +642,15 @@ async function triggerPaperPlaneApply({ job, sourceEl = null, cardEl = null, but
   }
 
   try {
-    if (onApplied) {
+    const existingApp = getAppForJob(job.id);
+    if (fromHero) {
+      const keepExisting = existingApp && ['Applied', 'Assessment / OA', 'Interview', 'Offer'].includes(existingApp.status);
+      const nextStatus = keepExisting ? existingApp.status : 'Ready to Apply';
+      await setJobStatus(job.id, nextStatus, { toast: 'Application on its way' });
+      if (!keepExisting) state.pendingHeroApply = job;
+    } else if (onApplied) {
       await onApplied();
     } else {
-      const existingApp = getAppForJob(job.id);
       const nextStatus = existingApp && ['Assessment / OA', 'Interview', 'Offer'].includes(existingApp.status)
         ? existingApp.status
         : 'Applied';
@@ -916,8 +922,37 @@ function setActiveSection(section) {
   state.section = section;
   state.pageLimit = 60;
   document.querySelectorAll('.cat-card').forEach((c) => c.classList.toggle('active', c.dataset.section === section));
-  $('btnShowAllSections').classList.toggle('active', section === 'all');
+  $('btnShowAllSections')?.classList.toggle('active', section === 'all');
   loadJobs();
+}
+
+function showConfirmApplyToast(job) {
+  const box = $('toastContainer');
+  if (!box || !job) return;
+  const el = document.createElement('div');
+  el.className = 'toast interactive';
+  el.innerHTML = `
+    <span class="toast-dot"></span>
+    <span>Did you apply? Mark as applied</span>
+    <button type="button" class="toast-btn yes">Yes</button>
+    <button type="button" class="toast-btn no">Not yet</button>
+  `;
+  const yesBtn = el.querySelector('.toast-btn.yes');
+  const noBtn = el.querySelector('.toast-btn.no');
+  let dismissed = false;
+  const dismiss = () => {
+    if (dismissed) return;
+    dismissed = true;
+    el.style.opacity = '0';
+    setTimeout(() => el.remove(), 220);
+  };
+  yesBtn.addEventListener('click', async () => {
+    dismiss();
+    await setJobStatus(job.id, 'Applied', { toast: 'Marked as applied' });
+  });
+  noBtn.addEventListener('click', dismiss);
+  box.appendChild(el);
+  setTimeout(dismiss, 15000);
 }
 
 // ==========================================
@@ -1208,12 +1243,13 @@ function renderHeroFloatingCards(heroJobs) {
 
     root.innerHTML = heroJobs
       .map((job, idx) => {
-        const dotClass = dotClassForVisa(job.visa_signal);
         const city = extractCityLabel(job.location);
-        const sponsor = shortSponsorText(job.visa_signal);
-        const postedRel = formatRelativeDate(job.posted_at || job.fetched_at);
         const closingSoon = isClosingSoon(job);
+        const isSponsored = job.visa_signal === 'Likely Sponsors' || job.visa_signal === 'Visa Friendly / Student OK';
+        const shieldTooltip = job.visa_signal === 'Visa Friendly / Student OK' ? 'Student / Intern OK' : 'Likely sponsors';
         const enterCls = animateIncoming && !prevSet.has(job.id) ? ' fc-entering' : '';
+        const initials = companyInitials(job.company);
+        const avatarBg = companyAvatarBg(job.company);
 
         return `
           <a class="floating-card hero-job-link fc-pos-${idx}${enterCls}"
@@ -1225,24 +1261,24 @@ function renderHeroFloatingCards(heroJobs) {
              title="${escapeHtml(job.title)}"
              aria-label="${escapeHtml(job.title)} at ${escapeHtml(job.company)}, ${escapeHtml(city)} (${job.match?.score || 0}% match, opens application page)">
             <div class="fc-head">
-              <div class="fc-title-group">
-                <span class="fc-dot ${dotClass}" aria-hidden="true"></span>
-                <div style="min-width:0;flex:1;">
-                  <div class="fc-title">${escapeHtml(job.title)}</div>
-                  <span class="fc-subline">${escapeHtml(job.company)} · ${escapeHtml(city)} · ${escapeHtml(sponsor)}</span>
-                </div>
-              </div>
-              <div class="fc-right-badges">
-                <span class="fc-ring">${job.match?.score || 0}%</span>
-                <span class="fc-ext" aria-hidden="true">↗</span>
-              </div>
+              <div class="fc-avatar" style="background:${avatarBg};" aria-hidden="true">${escapeHtml(initials)}</div>
+              <div class="fc-title">${escapeHtml(job.title)}</div>
+              <span class="fc-ring">${job.match?.score || 0}%</span>
+            </div>
+            <div class="fc-loc-row">
+              <span>${escapeHtml(city)}</span>
+              ${
+                isSponsored
+                  ? `<span class="fc-shield has-tooltip" tabindex="0" data-tooltip="${shieldTooltip}" aria-label="${shieldTooltip}">
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z"/></svg>
+                    </span>`
+                  : ''
+              }
+              ${closingSoon ? '<span class="fc-urgent">Closing soon</span>' : ''}
             </div>
             <div class="fc-footer-row">
-              <div class="fc-meta-left">
-                <span>Posted ${escapeHtml(postedRel)}</span>
-                ${closingSoon ? '<span class="fc-badge fc-urgent">Closing soon</span>' : ''}
-              </div>
-              <span role="button" tabindex="0" class="fc-details-link" data-hero-details="${escapeHtml(job.id)}" aria-label="View details for ${escapeHtml(job.title)}">Details</span>
+              <span class="fc-apply-pill">Apply ↗</span>
+              <span role="button" tabindex="0" class="fc-details-pill" data-hero-details="${escapeHtml(job.id)}" aria-label="View details for ${escapeHtml(job.title)}">Details</span>
             </div>
           </a>
         `;
@@ -1253,29 +1289,31 @@ function renderHeroFloatingCards(heroJobs) {
 
     root.querySelectorAll('.hero-job-link').forEach((link) => {
       link.addEventListener('click', (e) => {
-        if (e.target.closest('.fc-details-link')) {
+        if (e.target.closest('.fc-details-pill')) {
           e.preventDefault();
           return;
         }
         e.preventDefault();
         const jobId = link.dataset.jobId;
         const job = heroJobs.find((j) => j.id === jobId);
+        const pill = link.querySelector('.fc-apply-pill');
         triggerPaperPlaneApply({
           job,
           sourceEl: link,
           cardEl: link,
+          buttonEl: pill,
           fromHero: true
         });
       });
       link.addEventListener('keydown', (e) => {
-        if (e.key === ' ' && !e.target.closest('.fc-details-link')) {
+        if (e.key === ' ' && !e.target.closest('.fc-details-pill')) {
           e.preventDefault();
           link.click();
         }
       });
     });
 
-    root.querySelectorAll('.fc-details-link').forEach((el) => {
+    root.querySelectorAll('.fc-details-pill').forEach((el) => {
       const triggerDetails = (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -1309,8 +1347,8 @@ function renderMapView(cityCounts) {
           style="left:${pin.x}%; top:${pin.y}%; animation-delay:${idx * 55}ms;">
           <span class="map-pin-dot"></span>
           <span>${pin.city}</span>
-          <span class="pin-count">${count}</span>
-          <span class="map-pin-hovercard">${count} live ${count === 1 ? 'role' : 'roles'}</span>
+          <span class="pin-count">${Number(count).toLocaleString()}</span>
+          <span class="map-pin-hovercard">${Number(count).toLocaleString()} live ${count === 1 ? 'role' : 'roles'}</span>
         </button>
       `;
     }).join('');
@@ -1335,7 +1373,7 @@ function renderMapView(cityCounts) {
 
   $('mapCityHeading').textContent = state.mapCity ? `${state.mapCity} Roles` : 'All UK & Remote Roles';
   const visibleJobs = state.jobs.slice(0, state.pageLimit);
-  $('mapCityCount').textContent = `${state.jobs.length} ${state.jobs.length === 1 ? 'role' : 'roles'}`;
+  $('mapCityCount').textContent = `${state.jobs.length.toLocaleString()} ${state.jobs.length === 1 ? 'role' : 'roles'}`;
   const mapList = $('mapJobsList');
   if (mapList) {
     mapList.innerHTML = visibleJobs.length ? visibleJobs.map((j, i) => jobCardHtml(j, i)).join('') : emptyJobsHtml();
@@ -1351,9 +1389,9 @@ function renderJobsList(data) {
   state.heroJobs = selectHeroJobs(jobs, Array.isArray(serverHero) ? serverHero : []);
   renderHeroFloatingCards(state.heroJobs);
 
-  $('countGraduate').textContent = categoryCounts?.graduate ?? 0;
-  $('countSponsored').textContent = categoryCounts?.sponsored ?? 0;
-  $('countInternships').textContent = categoryCounts?.internships ?? 0;
+  $('countGraduate').textContent = Number(categoryCounts?.graduate ?? 0).toLocaleString();
+  $('countSponsored').textContent = Number(categoryCounts?.sponsored ?? 0).toLocaleString();
+  $('countInternships').textContent = Number(categoryCounts?.internships ?? 0).toLocaleString();
 
   const immediate = state.firstStatsLoaded;
   animateCountUp($('statCountTotal'), stats?.totalRoles ?? jobs.length, immediate);
@@ -1385,8 +1423,8 @@ function renderJobsList(data) {
     const summerJobs = jobs.filter((j) => (j.internship_type || 'Internship') === 'Summer Internship');
     const otherJobs = jobs.filter((j) => (j.internship_type || 'Internship') !== 'Summer Internship');
 
-    $('countSummerInternships').textContent = `${summerJobs.length} ${summerJobs.length === 1 ? 'role' : 'roles'}`;
-    $('countOtherInternships').textContent = `${otherJobs.length} ${otherJobs.length === 1 ? 'role' : 'roles'}`;
+    $('countSummerInternships').textContent = `${summerJobs.length.toLocaleString()} ${summerJobs.length === 1 ? 'role' : 'roles'}`;
+    $('countOtherInternships').textContent = `${otherJobs.length.toLocaleString()} ${otherJobs.length === 1 ? 'role' : 'roles'}`;
 
     const summerList = $('summerInternshipsList');
     const otherList = $('otherInternshipsList');
@@ -1443,6 +1481,8 @@ async function loadJobs(withSkeleton = false) {
 }
 
 function resetAllFilters() {
+  state.section = 'all';
+  document.querySelectorAll('.cat-card').forEach((c) => c.classList.remove('active'));
   $('fQuery').value = '';
   $('fLocation').value = '';
   $('fCategory').value = 'All';
@@ -1452,7 +1492,7 @@ function resetAllFilters() {
   $('fExclude').value = '';
   state.mapCity = '';
   state.pageLimit = 60;
-  setVisaValue('Any', 'Any Visa');
+  setVisaValue('Any', 'Any visa');
 }
 
 function initSearchSuggestions() {
@@ -2614,7 +2654,7 @@ function wireEvents() {
   $('fCategory').addEventListener('change', () => { state.pageLimit = 60; loadJobs(true); });
   $('fWorkMode').addEventListener('change', () => { state.pageLimit = 60; loadJobs(true); });
   $('fExclude').addEventListener('input', debounce(() => { state.pageLimit = 60; loadJobs(); }, 180));
-  $('btnShowAllSections').addEventListener('click', () => setActiveSection('all'));
+  $('btnShowAllSections')?.addEventListener('click', () => setActiveSection('all'));
   $('btnResetFilters').addEventListener('click', resetAllFilters);
 
   // Batch & View Toggle
@@ -2865,6 +2905,18 @@ function initAutoExpiryRefresh() {
     if (document.visibilityState === 'visible') {
       const elapsed = Date.now() - (state.lastExpiryCheckAt || 0);
       checkExpiryAndRefresh({ forceServer: elapsed > 5000 });
+      if (state.pendingHeroApply) {
+        const pending = state.pendingHeroApply;
+        state.pendingHeroApply = null;
+        showConfirmApplyToast(pending);
+      }
+    }
+  });
+  window.addEventListener('focus', () => {
+    if (state.pendingHeroApply) {
+      const pending = state.pendingHeroApply;
+      state.pendingHeroApply = null;
+      showConfirmApplyToast(pending);
     }
   });
 }

@@ -116,19 +116,19 @@
             <img src="/assets/hero-isometric.jpg" alt="Isometric UK career illustration with suitcase, Big Ben, and paper plane" class="hero-iso-img parallax-layer" data-depth="0.025" />
             <div id="heroFloatingCards" class="hero-floating-cards" aria-label="Top live matching UK jobs">
               <div class="floating-card fc-skeleton fc-pos-0" aria-hidden="true">
-                <div class="skel" style="height:14px;width:72%;margin-bottom:6px;"></div>
-                <div class="skel" style="height:11px;width:54%;margin-bottom:8px;"></div>
-                <div class="skel" style="height:10px;width:40%;"></div>
+                <div class="skel" style="height:13px;width:72%;margin-bottom:6px;"></div>
+                <div class="skel" style="height:10px;width:54%;margin-bottom:8px;"></div>
+                <div class="skel" style="height:22px;width:100%;border-radius:999px;"></div>
               </div>
               <div class="floating-card fc-skeleton fc-pos-1" aria-hidden="true">
-                <div class="skel" style="height:14px;width:76%;margin-bottom:6px;"></div>
-                <div class="skel" style="height:11px;width:58%;margin-bottom:8px;"></div>
-                <div class="skel" style="height:10px;width:44%;"></div>
+                <div class="skel" style="height:13px;width:76%;margin-bottom:6px;"></div>
+                <div class="skel" style="height:10px;width:58%;margin-bottom:8px;"></div>
+                <div class="skel" style="height:22px;width:100%;border-radius:999px;"></div>
               </div>
               <div class="floating-card fc-skeleton fc-pos-2" aria-hidden="true">
-                <div class="skel" style="height:14px;width:68%;margin-bottom:6px;"></div>
-                <div class="skel" style="height:11px;width:50%;margin-bottom:8px;"></div>
-                <div class="skel" style="height:10px;width:42%;"></div>
+                <div class="skel" style="height:13px;width:68%;margin-bottom:6px;"></div>
+                <div class="skel" style="height:10px;width:50%;margin-bottom:8px;"></div>
+                <div class="skel" style="height:22px;width:100%;border-radius:999px;"></div>
               </div>
             </div>
           </div>
@@ -138,12 +138,12 @@
           <div class="hero-search-bar" id="heroSearchBar">
             <div class="hs-field">
               <label for="fQuery">Role or Skill <kbd class="kbd-hint">/</kbd></label>
-              <input id="fQuery" type="text" placeholder="Search role, company, or skill (e.g. Software, Quant, Python)..." autocomplete="off" />
+              <input id="fQuery" type="text" placeholder="Role or skill" autocomplete="off" />
             </div>
 
             <div class="hs-field">
               <label for="fLocation">Location</label>
-              <input id="fLocation" type="text" placeholder="City or mode (e.g. London, Manchester, Remote)..." autocomplete="off" />
+              <input id="fLocation" type="text" placeholder="City" autocomplete="off" />
             </div>
 
             <div class="hs-field">
@@ -151,13 +151,13 @@
               <input type="hidden" id="fVisa" value="Any" />
               <div class="custom-select" id="visaDropdown">
                 <button type="button" class="cs-trigger" id="visaTrigger" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="visaLabel visaTriggerText">
-                  <span id="visaTriggerText">Any Visa</span>
+                  <span id="visaTriggerText">Any visa</span>
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
                     <polyline points="6 9 12 15 18 9"/>
                   </svg>
                 </button>
                 <ul class="cs-menu hidden" id="visaMenu" role="listbox">
-                  <li role="option" class="cs-option selected" data-value="Any" aria-selected="true">Any Visa</li>
+                  <li role="option" class="cs-option selected" data-value="Any" aria-selected="true">Any visa</li>
                   <li role="option" class="cs-option" data-value="Likely Sponsors" aria-selected="false">Visa Sponsored</li>
                   <li role="option" class="cs-option" data-value="Skilled Worker / Work Visa" aria-selected="false">Skilled Worker / Work Visa</li>
                   <li role="option" class="cs-option" data-value="Student / Intern Friendly" aria-selected="false">Student / Intern Friendly</li>
@@ -342,8 +342,7 @@
       <div class="results-meta reveal-section">
         <div class="actions-row">
           <span id="resultsCount">Loading roles...</span>
-          <button class="btn ghost small" id="btnShowAllSections" type="button">Show All</button>
-          <button class="btn ghost small" id="btnResetFilters" type="button">Reset filters</button>
+          <button class="btn ghost small reset-filters-btn" id="btnResetFilters" type="button">Reset filters</button>
         </div>
 
         <div class="actions-row">
