@@ -323,8 +323,8 @@
           <label class="custom-check"><input type="checkbox" class="sync-src" value="arbeitnow" checked /><span class="check-box"></span><span>Arbeitnow</span></label>
           <label class="custom-check"><input type="checkbox" class="sync-src" value="remotive" checked /><span class="check-box"></span><span>Remotive</span></label>
           <label class="custom-check"><input type="checkbox" class="sync-src" value="github_uk" checked /><span class="check-box"></span><span>GitHub UK 2027</span></label>
-          <label class="custom-check"><input type="checkbox" class="sync-src" value="adzuna" /><span class="check-box"></span><span>Adzuna</span></label>
-          <label class="custom-check"><input type="checkbox" class="sync-src" value="reed" /><span class="check-box"></span><span>Reed.co.uk</span></label>
+          <label class="custom-check admin-only-src hidden"><input type="checkbox" class="sync-src" value="adzuna" /><span class="check-box"></span><span>Adzuna</span></label>
+          <label class="custom-check admin-only-src hidden"><input type="checkbox" class="sync-src" value="reed" /><span class="check-box"></span><span>Reed.co.uk</span></label>
         </div>
         <select id="fLevel" class="hidden"><option value="All">All Levels</option></select>
       </div>
@@ -433,6 +433,18 @@
         </div>
       </div>
 
+      <!-- FRIENDLY CV MATCH NUDGE FOR NEW VISITORS -->
+      <div id="cvNudgeBanner" class="cv-nudge-banner hidden">
+        <div class="cv-nudge-copy">
+          <strong>Want personalized CV match scores?</strong>
+          <span class="muted small">Upload your CV once (takes 10 seconds) to rank UK roles by your exact skills and visa status.</span>
+        </div>
+        <div class="actions-row">
+          <button type="button" class="btn primary small" id="btnNudgeUploadCv">Upload CV</button>
+          <button type="button" class="btn ghost small" id="btnDismissCvNudge" aria-label="Dismiss tip">✕</button>
+        </div>
+      </div>
+
       <!-- LIST VIEW -->
       <div id="listViewContainer">
         <div id="jobsList" class="jobs-grid"></div>
@@ -538,6 +550,19 @@
       </div>
 
       <div id="studioWorkspace" class="hidden">
+        <div class="studio-top-nav">
+          <button type="button" class="btn ghost small" id="btnStudioBack">← Back to Browse Jobs</button>
+          <span id="studioLoadingText" class="muted small hidden">Tailoring your CV &amp; answers...</span>
+        </div>
+
+        <div id="studioNoProfileBanner" class="auth-sync-banner hidden">
+          <div class="auth-sync-copy">
+            <strong>Your CV profile is still empty</strong>
+            <span class="muted small">Upload or add your CV details once so DreamJob can tailor your CV and cover letter automatically.</span>
+          </div>
+          <button type="button" class="btn primary small" id="btnStudioSetupCv">Set up My CV →</button>
+        </div>
+
         <div class="card studio-header">
           <div>
             <div class="badges" id="studioBadges"></div>
@@ -677,10 +702,13 @@
           <img src="/assets/tracker-clay.jpg" alt="" class="empty-iso-thumb" />
           <div class="empty-mark-row">
             <img src="/assets/logo-mark.svg" alt="" class="inline-logo-mark" width="26" height="26" />
-            <h3 style="margin:0;">No applications tracked yet</h3>
+            <h3 id="trackerEmptyTitle" style="margin:0;">No applications tracked yet</h3>
           </div>
-          <p class="muted" style="max-width:460px;margin:6px auto 14px;">Save roles or click Apply in Browse Jobs to track deadlines, follow-ups, and interviews here.</p>
-          <button type="button" class="btn primary" id="btnTrackerBrowse">Browse Jobs</button>
+          <p id="trackerEmptyDesc" class="muted" style="max-width:460px;margin:6px auto 14px;">Save roles or click Apply in Browse Jobs to track deadlines, follow-ups, and interviews here.</p>
+          <div class="actions-row" style="justify-content:center;">
+            <button type="button" class="btn primary" id="btnTrackerBrowse">Browse Jobs</button>
+            <button type="button" class="btn secondary hidden" id="btnTrackerClearFilter">Show All Stages</button>
+          </div>
         </div>
 
         <!-- TABLE VIEW -->
@@ -725,9 +753,9 @@
 
           <nav class="card profile-nav" aria-label="Profile sections">
             <a href="#sec-basics" class="pnav-link active" data-psec="sec-basics">1. Basics &amp; CV Upload</a>
-            <a href="#sec-experience" class="pnav-link" data-psec="sec-experience">2. Experience &amp; Projects</a>
-            <a href="#sec-skills" class="pnav-link" data-psec="sec-skills">3. Skills Chips</a>
-            <a href="#sec-visa" class="pnav-link" data-psec="sec-visa">4. Visa &amp; Sources</a>
+            <a href="#sec-experience" class="pnav-link" data-psec="sec-experience">2. Education &amp; Experience</a>
+            <a href="#sec-skills" class="pnav-link" data-psec="sec-skills">3. Core Skills</a>
+            <a href="#sec-visa" class="pnav-link" data-psec="sec-visa">4. Visa &amp; Work Rights</a>
           </nav>
         </aside>
 
@@ -790,31 +818,57 @@
             <div class="field"><label>Summary</label><textarea id="pSummary" rows="2" placeholder="2-sentence overview of your background and target roles..."></textarea></div>
           </div>
 
-          <!-- SECTION 2: EXPERIENCE & EDUCATION -->
+          <!-- SECTION 2: EDUCATION, EXPERIENCE & PROJECTS (VISUAL STRUCTURED BUILDER) -->
           <div class="card profile-section" id="sec-experience">
             <h2>2. Education, Experience &amp; Projects</h2>
-            <p class="muted small" style="margin-bottom:12px;">Used verbatim when generating tailored CVs in Apply Studio.</p>
-            <div class="field"><label>Education JSON</label><textarea id="pEducationJson" rows="4" class="mono"></textarea></div>
-            <div class="field"><label>Experience JSON</label><textarea id="pExperienceJson" rows="5" class="mono"></textarea></div>
-            <div class="field"><label>Projects JSON</label><textarea id="pProjectsJson" rows="4" class="mono"></textarea></div>
+            <p class="muted small" style="margin-bottom:16px;">Auto-filled when you upload your CV above — or add and edit items directly below.</p>
+
+            <div class="structured-group">
+              <div class="structured-head">
+                <h3>Education</h3>
+                <button type="button" class="btn secondary small" id="btnAddEducation">+ Add Education</button>
+              </div>
+              <div id="educationBuilderList" class="structured-list"></div>
+            </div>
+
+            <div class="structured-group">
+              <div class="structured-head">
+                <h3>Work Experience &amp; Internships</h3>
+                <button type="button" class="btn secondary small" id="btnAddExperience">+ Add Experience</button>
+              </div>
+              <div id="experienceBuilderList" class="structured-list"></div>
+            </div>
+
+            <div class="structured-group">
+              <div class="structured-head">
+                <h3>Projects</h3>
+                <button type="button" class="btn secondary small" id="btnAddProject">+ Add Project</button>
+              </div>
+              <div id="projectsBuilderList" class="structured-list"></div>
+            </div>
+
+            <!-- Hidden synced JSON backing fields -->
+            <textarea id="pEducationJson" class="hidden" aria-hidden="true">[]</textarea>
+            <textarea id="pExperienceJson" class="hidden" aria-hidden="true">[]</textarea>
+            <textarea id="pProjectsJson" class="hidden" aria-hidden="true">[]</textarea>
           </div>
 
           <!-- SECTION 3: SKILLS CHIPS -->
           <div class="card profile-section" id="sec-skills">
             <h2>3. Core Skills</h2>
-            <p class="muted small" style="margin-bottom:10px;">Click × to remove a chip, or type below to add from suggestions.</p>
+            <p class="muted small" style="margin-bottom:10px;">Click × to remove a skill, or type below to add from suggestions.</p>
             <div id="skillsChipsBox" class="skills-chips-box"></div>
             <div class="skill-input-wrap">
-              <input id="skillChipInput" type="text" placeholder="Add a skill (e.g. PyTorch, Kubernetes, Financial Modeling)..." autocomplete="off" />
+              <input id="skillChipInput" type="text" placeholder="Add a skill (e.g. PyTorch, Excel, SQL, Financial Modeling)..." autocomplete="off" />
               <button type="button" class="btn secondary small" id="btnAddSkillChip">Add</button>
               <div id="skillSuggestions" class="suggestions-menu hidden"></div>
             </div>
             <input id="pSkills" type="hidden" />
           </div>
 
-          <!-- SECTION 4: VISA & ADVANCED SOURCES -->
+          <!-- SECTION 4: VISA & WORK RIGHTS -->
           <div class="card profile-section" id="sec-visa">
-            <h2>4. Visa &amp; Job Sources</h2>
+            <h2>4. Visa &amp; Work Rights</h2>
             <div class="visa-status-grid">
               <div>
                 <div class="field">
@@ -837,8 +891,8 @@
             </div>
 
             <div class="two-col">
-              <div class="field"><label>Portal Answer: "Require sponsorship?"</label><input id="pAuthSponsor" type="text" /></div>
-              <div class="field"><label>Portal Answer: "Right to work / notice"</label><input id="pAuthRight" type="text" /></div>
+              <div class="field"><label>Portal Answer: "Require sponsorship?"</label><input id="pAuthSponsor" type="text" placeholder="e.g. Yes — require Skilled Worker sponsorship for full-time" /></div>
+              <div class="field"><label>Portal Answer: "Right to work / notice"</label><input id="pAuthRight" type="text" placeholder="e.g. Eligible for UK summer internships on Student Visa" /></div>
             </div>
 
             <details id="adminAdvancedBox" class="advanced-box hidden" style="margin-top:12px;">

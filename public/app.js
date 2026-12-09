@@ -124,12 +124,43 @@ function renderAuthUi() {
   $('trackerAuthBanner')?.classList.toggle('hidden', Boolean(user));
   $('profileAuthBanner')?.classList.toggle('hidden', Boolean(user));
   $('adminAdvancedBox')?.classList.toggle('hidden', !state.isAdmin);
+  document.querySelectorAll('.admin-only-src').forEach((el) => {
+    el.classList.toggle('hidden', !state.isAdmin);
+  });
 
   const autosave = $('autosaveStatus');
   if (autosave && !user) {
     autosave.textContent = 'Sign in to save to cloud';
   }
+  updateCvNudgeBanner();
 }
+
+function updateCvNudgeBanner() {
+  const banner = $('cvNudgeBanner');
+  if (!banner) return;
+  const dismissed = sessionStorage.getItem('dreamjob_cv_nudge_dismissed') === '1';
+  const hasSkills = Array.isArray(state.profile?.skills) && state.profile.skills.length > 0;
+  banner.classList.toggle('hidden', dismissed || hasSkills);
+}
+
+const VISA_PORTAL_DEFAULTS = {
+  'Need Skilled Worker Visa Sponsorship': {
+    sponsor: 'Yes — require Skilled Worker visa sponsorship for full-time roles.',
+    right: 'Eligible to work with employer Skilled Worker sponsorship.'
+  },
+  'Student Visa (Summer Intern Eligible, Need Grad Sponsorship)': {
+    sponsor: 'No for summer internships (Student Visa covers vacation work); Yes for full-time graduate roles.',
+    right: 'UK Student Visa — eligible for full-time summer internships and assessed placements.'
+  },
+  'UK Graduate Route Visa': {
+    sponsor: 'No for initial 2-year Graduate Route period; will require Skilled Worker sponsorship long-term.',
+    right: 'UK Graduate Route Visa — unrestricted right to work for 2 years.'
+  },
+  'Have UK Right to Work (No Sponsorship Needed)': {
+    sponsor: 'No — I have unrestricted right to work in the UK.',
+    right: 'Unrestricted UK Right to Work.'
+  }
+};
 
 async function triggerGoogleSignIn() {
   const fb = getFb();
@@ -2269,46 +2300,58 @@ async function openStudio(jobId, regenerate = false) {
   switchTab('studio');
   $('studioEmpty').classList.add('hidden');
   $('studioWorkspace').classList.remove('hidden');
+  $('studioLoadingText')?.classList.remove('hidden');
+
+  const p = state.profile || buildEmptyGuestProfile(state.user);
+  const profileIsEmpty = !p.full_name && !(p.skills?.length) && !(p.education?.length);
+  $('studioNoProfileBanner')?.classList.toggle('hidden', !profileIsEmpty);
 
   const localJob = findJobById(jobId);
   const existing = getAppForJob(jobId);
-  const pkg = await api('/api/applications/prepare', {
-    method: 'POST',
-    body: JSON.stringify({
-      job_id: jobId,
-      job: localJob || undefined,
-      profile: state.profile || buildEmptyGuestProfile(state.user),
-      stateless: true,
-      status: existing?.status || 'Ready to Apply',
-      notes: existing?.notes || '',
-      deadline: existing?.deadline || '',
-      use_ai: regenerate
-    })
-  });
+  try {
+    const pkg = await api('/api/applications/prepare', {
+      method: 'POST',
+      body: JSON.stringify({
+        job_id: jobId,
+        job: localJob || undefined,
+        profile: p,
+        stateless: true,
+        status: existing?.status || 'Ready to Apply',
+        notes: existing?.notes || '',
+        deadline: existing?.deadline || '',
+        use_ai: regenerate
+      })
+    });
 
-  const preparedApp = pkg.application || {};
-  state.activeStudioJob = pkg.job;
-  state.activeCvHtml = preparedApp.tailored_cv_html || '';
-  $('studioJobTitle').textContent = pkg.job.title;
-  $('studioJobMeta').textContent = `${pkg.job.company} · ${pkg.job.location} · ${pkg.job.work_mode} · Match ${pkg.match.score}%`;
-  $('studioBadges').innerHTML = `${sponsorBadgeHtml(pkg.job.visa_signal)} <span class="badge">${escapeHtml(pkg.job.role_category || 'General')}</span>`;
-  $('studioApplyLink').href = pkg.job.apply_url || '#';
-  $('studioAiStatus').textContent = `Package mode: ${pkg.aiStatus?.mode === 'llm' ? 'AI-Enhanced' : 'Smart Instant Tailoring'}`;
-  $('studioJobDesc').textContent = (cleanPlainText(pkg.job.description) || 'Full job specification available via employer portal.').slice(0, 420);
+    const preparedApp = pkg.application || {};
+    state.activeStudioJob = pkg.job;
+    state.activeCvHtml = preparedApp.tailored_cv_html || '';
+    $('studioJobTitle').textContent = pkg.job.title;
+    $('studioJobMeta').textContent = `${pkg.job.company} · ${pkg.job.location} · ${pkg.job.work_mode} · Match ${pkg.match.score}%`;
+    $('studioBadges').innerHTML = `${sponsorBadgeHtml(pkg.job.visa_signal)} <span class="badge">${escapeHtml(pkg.job.role_category || 'General')}</span>`;
+    $('studioApplyLink').href = pkg.job.apply_url || '#';
+    $('studioAiStatus').textContent = `Package mode: ${pkg.aiStatus?.mode === 'llm' ? 'AI-Enhanced' : 'Smart Instant Tailoring'}`;
+    $('studioJobDesc').textContent = (cleanPlainText(pkg.job.description) || 'Full job specification available via employer portal.').slice(0, 420);
 
-  const matchedSkills = pkg.match?.matchedSkills || [];
-  $('studioMatchedKeywords').innerHTML = matchedSkills.length
-    ? matchedSkills.map((k) => `<span class="badge visa-ok">✓ ${escapeHtml(k)}</span>`).join('')
-    : '<span class="muted small">Matching profile skills highlighted in preview.</span>';
+    const matchedSkills = pkg.match?.matchedSkills || [];
+    $('studioMatchedKeywords').innerHTML = matchedSkills.length
+      ? matchedSkills.map((k) => `<span class="badge visa-ok">✓ ${escapeHtml(k)}</span>`).join('')
+      : '<span class="muted small">Add skills in My CV & Profile to highlight keyword matches here.</span>';
 
-  $('appStatus').value = existing?.status || preparedApp.status || 'Ready to Apply';
-  syncCustomSelect($('appStatus'));
-  $('appDeadline').value = existing?.deadline || pkg.job.closing_date || '';
-  $('appNotes').value = existing?.notes || '';
-  $('appCoverLetter').value = existing?.cover_letter || preparedApp.cover_letter || '';
-  $('cvPreviewFrame').srcdoc = state.activeCvHtml;
+    $('appStatus').value = existing?.status || preparedApp.status || 'Ready to Apply';
+    syncCustomSelect($('appStatus'));
+    $('appDeadline').value = existing?.deadline || pkg.job.closing_date || '';
+    $('appNotes').value = existing?.notes || '';
+    $('appCoverLetter').value = existing?.cover_letter || preparedApp.cover_letter || '';
+    $('cvPreviewFrame').srcdoc = state.activeCvHtml;
 
-  renderScreeningAnswers($('screeningAnswersList'), preparedApp.screening_answers || []);
+    renderScreeningAnswers($('screeningAnswersList'), preparedApp.screening_answers || []);
+  } catch (err) {
+    console.error('Failed to open Apply Studio:', err);
+    showToast(err.message || 'Could not prepare tailored package for this role');
+  } finally {
+    $('studioLoadingText')?.classList.add('hidden');
+  }
 }
 
 async function saveActiveApplication(overrideStatus = null) {
@@ -2678,11 +2721,26 @@ function renderTracker() {
   renderTrackerKpis(state.applications);
   const filter = state.trackerFilter;
   const filtered = filter === 'All' ? state.applications : state.applications.filter((a) => a.status === filter);
-  const isEmpty = state.applications.length === 0 || (state.trackerView === 'table' && filtered.length === 0);
+  const hasAny = state.applications.length > 0;
+  const isFilteredEmpty = hasAny && state.trackerView === 'table' && filtered.length === 0;
+  const isEmpty = !hasAny || isFilteredEmpty;
 
+  $('btnExportCsv')?.classList.toggle('hidden', !hasAny);
   $('trackerEmptyState').classList.toggle('hidden', !isEmpty);
   $('trackerTableView').classList.toggle('hidden', isEmpty || state.trackerView !== 'table');
-  $('trackerBoardView').classList.toggle('hidden', state.applications.length === 0 || state.trackerView !== 'board');
+  $('trackerBoardView').classList.toggle('hidden', !hasAny || state.trackerView !== 'board');
+
+  if (isFilteredEmpty) {
+    if ($('trackerEmptyTitle')) $('trackerEmptyTitle').textContent = `No applications in "${filter}" yet`;
+    if ($('trackerEmptyDesc')) $('trackerEmptyDesc').textContent = 'Switch back to All Stages or drag a role into this stage in Board view.';
+    $('btnTrackerClearFilter')?.classList.remove('hidden');
+    $('btnTrackerBrowse')?.classList.add('hidden');
+  } else {
+    if ($('trackerEmptyTitle')) $('trackerEmptyTitle').textContent = 'No applications tracked yet';
+    if ($('trackerEmptyDesc')) $('trackerEmptyDesc').textContent = 'Save roles or click Apply in Browse Jobs to track deadlines, follow-ups, and interviews here.';
+    $('btnTrackerClearFilter')?.classList.add('hidden');
+    $('btnTrackerBrowse')?.classList.remove('hidden');
+  }
 
   if (state.trackerView === 'table') renderTrackerTable(filtered);
   else renderTrackerBoard(state.applications);
@@ -2729,7 +2787,7 @@ function calculateProfileStrength() {
   try { expOk = JSON.parse($('pExperienceJson').value || '[]').length > 0; } catch (_) {}
 
   if (eduOk) score += 15;
-  else tips.push('Add your university degree in Education JSON');
+  else tips.push('Add your university degree in Education');
 
   if (expOk) score += 15;
   else tips.push('Add internship or project experience to boost tailoring');
@@ -2758,6 +2816,7 @@ function updateProfileStrengthAndPreview() {
 
   const visaVal = $('pVisaStatus').value;
   $('visaExplainerText').textContent = VISA_EXPLAINERS[visaVal] || '';
+  updateCvNudgeBanner();
 
   const previewFrame = $('profileCvPreviewFrame');
   if (previewFrame) {
@@ -2768,24 +2827,205 @@ function updateProfileStrengthAndPreview() {
     try { exp = JSON.parse($('pExperienceJson').value || '[]'); } catch (_) {}
     try { proj = JSON.parse($('pProjectsJson').value || '[]'); } catch (_) {}
 
+    const contactLine = [$('pLocation').value, $('pEmail').value, $('pPhone').value]
+      .map((s) => String(s || '').trim())
+      .filter(Boolean)
+      .join(' · ');
+
     previewFrame.srcdoc = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
       body{font-family:Inter,Arial,sans-serif;color:#141A33;margin:16px;font-size:11px;line-height:1.45;}
       h1{font-size:16px;margin:0 0 2px;color:#141A33;}
       .sub{color:#5A6482;font-size:10px;margin-bottom:8px;}
       h2{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;border-bottom:1px solid #E2E6F3;padding-bottom:3px;margin:10px 0 5px;color:#5B5BF0;}
       ul{margin:3px 0 6px;padding-left:15px;}
+      .item{margin-bottom:6px;}
       .chip{display:inline-block;background:#EEF2FF;color:#4338CA;padding:2px 6px;border-radius:999px;font-size:9.5px;margin:2px 3px 2px 0;}
     </style></head><body>
       <h1>${escapeHtml($('pFullName').value || 'Your Name')}</h1>
-      <div class="sub">${escapeHtml($('pHeadline').value || '')}<br/>${escapeHtml($('pLocation').value || '')} · ${escapeHtml($('pEmail').value || '')} · ${escapeHtml($('pPhone').value || '')}</div>
+      <div class="sub">${$('pHeadline').value ? `${escapeHtml($('pHeadline').value)}<br/>` : ''}${escapeHtml(contactLine || 'Upload your CV or fill in details on the left')}</div>
       ${$('pSummary').value ? `<h2>Profile</h2><p>${escapeHtml($('pSummary').value)}</p>` : ''}
       <h2>Skills</h2>
       <div>${state.skillsList.map((s) => `<span class="chip">${escapeHtml(s)}</span>`).join('') || 'Add skills...'}</div>
-      ${edu.length ? `<h2>Education</h2>${edu.map((e) => `<div><strong>${escapeHtml(e.degree)}</strong> — ${escapeHtml(e.institution)} (${escapeHtml(e.years)})</div>`).join('')}` : ''}
-      ${exp.length ? `<h2>Experience</h2>${exp.map((x) => `<div><strong>${escapeHtml(x.role)}</strong> · ${escapeHtml(x.company)} (${escapeHtml(x.dates)})<ul>${(x.bullets || []).map((b) => `<li>${escapeHtml(b)}</li>`).join('')}</ul></div>`).join('')}` : ''}
-      ${proj.length ? `<h2>Projects</h2>${proj.map((p) => `<div><strong>${escapeHtml(p.name)}</strong> (${escapeHtml(p.tech)}) — ${(p.bullets || [])[0] ? escapeHtml(p.bullets[0]) : ''}</div>`).join('')}` : ''}
+      ${edu.length ? `<h2>Education</h2>${edu.map((e) => {
+        const grad = e.graduation || e.years || '';
+        return `<div class="item"><strong>${escapeHtml(e.degree || 'Degree')}</strong>${e.institution ? ` — ${escapeHtml(e.institution)}` : ''}${grad ? ` (${escapeHtml(grad)})` : ''}${e.grade ? `<div class="sub" style="margin:1px 0 0;">${escapeHtml(e.grade)}</div>` : ''}</div>`;
+      }).join('')}` : ''}
+      ${exp.length ? `<h2>Experience</h2>${exp.map((x) => {
+        const period = x.period || x.dates || '';
+        return `<div class="item"><strong>${escapeHtml(x.role || 'Role')}</strong>${x.company ? ` · ${escapeHtml(x.company)}` : ''}${period ? ` (${escapeHtml(period)})` : ''}<ul>${(x.bullets || []).filter(Boolean).map((b) => `<li>${escapeHtml(b)}</li>`).join('')}</ul></div>`;
+      }).join('')}` : ''}
+      ${proj.length ? `<h2>Projects</h2>${proj.map((p) => `<div class="item"><strong>${escapeHtml(p.name || 'Project')}</strong>${p.tech ? ` (${escapeHtml(p.tech)})` : ''}${(p.bullets || []).filter(Boolean).length ? `<ul>${p.bullets.filter(Boolean).map((b) => `<li>${escapeHtml(b)}</li>`).join('')}</ul>` : ''}</div>`).join('')}` : ''}
     </body></html>`;
   }
+}
+
+function getStructuredList(textareaId) {
+  try {
+    const parsed = JSON.parse($(textareaId)?.value || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function setStructuredList(textareaId, items, { triggerSave = true } = {}) {
+  const el = $(textareaId);
+  if (el) el.value = JSON.stringify(items, null, 2);
+  updateProfileStrengthAndPreview();
+  if (triggerSave) scheduleProfileAutosave();
+}
+
+function renderEducationBuilder() {
+  const root = $('educationBuilderList');
+  if (!root) return;
+  const items = getStructuredList('pEducationJson');
+  if (!items.length) {
+    root.innerHTML = '<div class="structured-empty">No education added yet — upload your CV above or click <strong>+ Add Education</strong>.</div>';
+    return;
+  }
+  root.innerHTML = items.map((ed, idx) => `
+    <div class="structured-card" data-edu-idx="${idx}">
+      <div class="structured-card-top">
+        <span class="structured-card-label">Education #${idx + 1}</span>
+        <button type="button" class="btn ghost small" data-rm-edu="${idx}">Remove</button>
+      </div>
+      <div class="two-col">
+        <div class="field"><label>University / Institution</label><input type="text" data-edu-field="institution" value="${escapeHtml(ed.institution || '')}" placeholder="e.g. University of Manchester" /></div>
+        <div class="field"><label>Degree &amp; Subject</label><input type="text" data-edu-field="degree" value="${escapeHtml(ed.degree || '')}" placeholder="e.g. MSc Computer Science" /></div>
+        <div class="field"><label>Grade / Honours</label><input type="text" data-edu-field="grade" value="${escapeHtml(ed.grade || '')}" placeholder="e.g. First Class / Distinction" /></div>
+        <div class="field"><label>Graduation Date</label><input type="text" data-edu-field="graduation" value="${escapeHtml(ed.graduation || ed.years || '')}" placeholder="e.g. June 2027" /></div>
+      </div>
+      <div class="field"><label>Key Modules / Achievements (optional)</label><input type="text" data-edu-field="highlights" value="${escapeHtml(ed.highlights || '')}" placeholder="e.g. Machine Learning, Algorithms, Financial Modelling" /></div>
+    </div>
+  `).join('');
+
+  root.querySelectorAll('[data-rm-edu]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const next = getStructuredList('pEducationJson');
+      next.splice(Number(btn.dataset.rmEdu), 1);
+      setStructuredList('pEducationJson', next);
+      renderEducationBuilder();
+    });
+  });
+
+  root.querySelectorAll('.structured-card').forEach((card) => {
+    const idx = Number(card.dataset.eduIdx);
+    card.querySelectorAll('[data-edu-field]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const next = getStructuredList('pEducationJson');
+        next[idx] = { ...(next[idx] || {}), [inp.dataset.eduField]: inp.value };
+        setStructuredList('pEducationJson', next);
+      });
+    });
+  });
+}
+
+function renderExperienceBuilder() {
+  const root = $('experienceBuilderList');
+  if (!root) return;
+  const items = getStructuredList('pExperienceJson');
+  if (!items.length) {
+    root.innerHTML = '<div class="structured-empty">No internships or work roles yet — upload your CV above or click <strong>+ Add Experience</strong>.</div>';
+    return;
+  }
+  root.innerHTML = items.map((ex, idx) => `
+    <div class="structured-card" data-exp-idx="${idx}">
+      <div class="structured-card-top">
+        <span class="structured-card-label">Experience #${idx + 1}</span>
+        <button type="button" class="btn ghost small" data-rm-exp="${idx}">Remove</button>
+      </div>
+      <div class="two-col">
+        <div class="field"><label>Role / Title</label><input type="text" data-exp-field="role" value="${escapeHtml(ex.role || '')}" placeholder="e.g. Software Engineering Intern" /></div>
+        <div class="field"><label>Company</label><input type="text" data-exp-field="company" value="${escapeHtml(ex.company || '')}" placeholder="e.g. Monzo" /></div>
+        <div class="field"><label>Dates</label><input type="text" data-exp-field="period" value="${escapeHtml(ex.period || ex.dates || '')}" placeholder="e.g. Jun 2026 - Sep 2026" /></div>
+        <div class="field"><label>Location</label><input type="text" data-exp-field="location" value="${escapeHtml(ex.location || '')}" placeholder="e.g. London, UK" /></div>
+      </div>
+      <div class="field"><label>Key Achievements (one bullet per line)</label><textarea rows="3" data-exp-bullets placeholder="Built REST APIs in Python, reducing latency by 35%.&#10;Automated test suites used by 10+ engineers.">${escapeHtml(Array.isArray(ex.bullets) ? ex.bullets.join('\n') : '')}</textarea></div>
+    </div>
+  `).join('');
+
+  root.querySelectorAll('[data-rm-exp]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const next = getStructuredList('pExperienceJson');
+      next.splice(Number(btn.dataset.rmExp), 1);
+      setStructuredList('pExperienceJson', next);
+      renderExperienceBuilder();
+    });
+  });
+
+  root.querySelectorAll('.structured-card').forEach((card) => {
+    const idx = Number(card.dataset.expIdx);
+    card.querySelectorAll('[data-exp-field]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const next = getStructuredList('pExperienceJson');
+        next[idx] = { ...(next[idx] || {}), [inp.dataset.expField]: inp.value };
+        setStructuredList('pExperienceJson', next);
+      });
+    });
+    const bulletsEl = card.querySelector('[data-exp-bullets]');
+    bulletsEl?.addEventListener('input', () => {
+      const next = getStructuredList('pExperienceJson');
+      const lines = bulletsEl.value.split('\n').map((l) => l.replace(/^[-•*]\s*/, '').trim()).filter(Boolean);
+      next[idx] = { ...(next[idx] || {}), bullets: lines };
+      setStructuredList('pExperienceJson', next);
+    });
+  });
+}
+
+function renderProjectsBuilder() {
+  const root = $('projectsBuilderList');
+  if (!root) return;
+  const items = getStructuredList('pProjectsJson');
+  if (!items.length) {
+    root.innerHTML = '<div class="structured-empty">No projects added yet — click <strong>+ Add Project</strong> to showcase university or personal work.</div>';
+    return;
+  }
+  root.innerHTML = items.map((pr, idx) => `
+    <div class="structured-card" data-proj-idx="${idx}">
+      <div class="structured-card-top">
+        <span class="structured-card-label">Project #${idx + 1}</span>
+        <button type="button" class="btn ghost small" data-rm-proj="${idx}">Remove</button>
+      </div>
+      <div class="two-col">
+        <div class="field"><label>Project Name</label><input type="text" data-proj-field="name" value="${escapeHtml(pr.name || '')}" placeholder="e.g. UK Visa Job Matcher" /></div>
+        <div class="field"><label>Tech / Tools Used</label><input type="text" data-proj-field="tech" value="${escapeHtml(pr.tech || '')}" placeholder="e.g. Python, React, SQL, Docker" /></div>
+      </div>
+      <div class="field"><label>Highlights (one bullet per line)</label><textarea rows="2" data-proj-bullets placeholder="Built real-time analytics dashboard processing 50k events/min.">${escapeHtml(Array.isArray(pr.bullets) ? pr.bullets.join('\n') : '')}</textarea></div>
+    </div>
+  `).join('');
+
+  root.querySelectorAll('[data-rm-proj]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const next = getStructuredList('pProjectsJson');
+      next.splice(Number(btn.dataset.rmProj), 1);
+      setStructuredList('pProjectsJson', next);
+      renderProjectsBuilder();
+    });
+  });
+
+  root.querySelectorAll('.structured-card').forEach((card) => {
+    const idx = Number(card.dataset.projIdx);
+    card.querySelectorAll('[data-proj-field]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const next = getStructuredList('pProjectsJson');
+        next[idx] = { ...(next[idx] || {}), [inp.dataset.projField]: inp.value };
+        setStructuredList('pProjectsJson', next);
+      });
+    });
+    const bulletsEl = card.querySelector('[data-proj-bullets]');
+    bulletsEl?.addEventListener('input', () => {
+      const next = getStructuredList('pProjectsJson');
+      const lines = bulletsEl.value.split('\n').map((l) => l.replace(/^[-•*]\s*/, '').trim()).filter(Boolean);
+      next[idx] = { ...(next[idx] || {}), bullets: lines };
+      setStructuredList('pProjectsJson', next);
+    });
+  });
+}
+
+function renderStructuredProfileBuilders() {
+  renderEducationBuilder();
+  renderExperienceBuilder();
+  renderProjectsBuilder();
 }
 
 function renderSkillChips() {
@@ -2928,6 +3168,7 @@ async function applyParsedCvToProfile(parsed, sourceLabel = 'Resume') {
   }
 
   renderSkillChips();
+  renderStructuredProfileBuilders();
   updateProfileStrengthAndPreview();
   await saveProfile(true);
 
@@ -3149,6 +3390,7 @@ async function loadProfile() {
   $('pAuthSponsor').value = p.work_auth?.require_sponsorship_uk || p.work_auth?.require_sponsorship || '';
   $('pAuthRight').value = p.work_auth?.right_to_work_uk || p.work_auth?.right_to_work || '';
 
+  renderStructuredProfileBuilders();
   updateProfileStrengthAndPreview();
   syncVisaStageFromProfile(p);
   $('autosaveStatus').textContent = isSignedIn() ? 'All changes synced' : 'Sign in to save to cloud';
@@ -3206,8 +3448,37 @@ function initProfileAutoBind() {
     });
   });
   $('pVisaStatus')?.addEventListener('change', () => {
+    const defaults = VISA_PORTAL_DEFAULTS[$('pVisaStatus').value];
+    if (defaults) {
+      if (!$('pAuthSponsor').value.trim()) $('pAuthSponsor').value = defaults.sponsor;
+      if (!$('pAuthRight').value.trim()) $('pAuthRight').value = defaults.right;
+    }
     updateProfileStrengthAndPreview();
     scheduleProfileAutosave();
+  });
+
+  $('btnAddEducation')?.addEventListener('click', () => {
+    const next = getStructuredList('pEducationJson');
+    next.push({ institution: '', degree: '', grade: '', graduation: '', highlights: '' });
+    setStructuredList('pEducationJson', next, { triggerSave: false });
+    renderEducationBuilder();
+    $('educationBuilderList')?.querySelector('.structured-card:last-child input')?.focus();
+  });
+
+  $('btnAddExperience')?.addEventListener('click', () => {
+    const next = getStructuredList('pExperienceJson');
+    next.push({ role: '', company: '', period: '', location: '', bullets: [] });
+    setStructuredList('pExperienceJson', next, { triggerSave: false });
+    renderExperienceBuilder();
+    $('experienceBuilderList')?.querySelector('.structured-card:last-child input')?.focus();
+  });
+
+  $('btnAddProject')?.addEventListener('click', () => {
+    const next = getStructuredList('pProjectsJson');
+    next.push({ name: '', tech: '', bullets: [] });
+    setStructuredList('pProjectsJson', next, { triggerSave: false });
+    renderProjectsBuilder();
+    $('projectsBuilderList')?.querySelector('.structured-card:last-child input')?.focus();
   });
 
   document.querySelectorAll('.pnav-link').forEach((link) => {
@@ -3542,6 +3813,33 @@ function wireEvents() {
   $('btnOpenPrivacyModal')?.addEventListener('click', () => $('privacyModal')?.classList.remove('hidden'));
   $('btnClosePrivacyModal')?.addEventListener('click', () => $('privacyModal')?.classList.add('hidden'));
   $('btnDismissPrivacyModal')?.addEventListener('click', () => $('privacyModal')?.classList.add('hidden'));
+
+  // Friendly navigation & UX shortcuts
+  $('btnStudioBack')?.addEventListener('click', () => switchTab('discover'));
+  $('btnStudioSetupCv')?.addEventListener('click', () => switchTab('profile'));
+  $('btnNudgeUploadCv')?.addEventListener('click', () => {
+    switchTab('profile');
+    setTimeout(() => $('cvDropzone')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
+  });
+  $('btnDismissCvNudge')?.addEventListener('click', () => {
+    sessionStorage.setItem('dreamjob_cv_nudge_dismissed', '1');
+    $('cvNudgeBanner')?.classList.add('hidden');
+  });
+  $('btnTrackerClearFilter')?.addEventListener('click', () => {
+    state.trackerFilter = 'All';
+    if ($('trackerStatusFilter')) {
+      $('trackerStatusFilter').value = 'All';
+      syncCustomSelect($('trackerStatusFilter'));
+    }
+    renderTracker();
+  });
+
+  // Click backdrop to close modals
+  ['applyModal', 'importModal', 'privacyModal'].forEach((id) => {
+    $(id)?.addEventListener('click', (e) => {
+      if (e.target === $(id)) $(id).classList.add('hidden');
+    });
+  });
 
   // Interactive hero stat pills
   $('statPillTotal')?.addEventListener('click', () => {

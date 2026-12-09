@@ -1256,6 +1256,67 @@ th { color: var(--muted); font-size: 0.76rem; text-transform: uppercase; white-s
   100% { box-shadow: 0 0 0 0 transparent; }
 }
 
+/* USER-FRIENDLY ENHANCEMENTS: STRUCTURED CV BUILDER, STUDIO NAV, CV NUDGE & A11Y */
+.cv-nudge-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+  padding: 13px 18px; margin-bottom: 16px; border-radius: var(--radius);
+  background: var(--surface-solid); border: 1px solid rgba(108, 115, 224, 0.3);
+  box-shadow: var(--shadow);
+}
+.cv-nudge-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.cv-nudge-copy strong { font-size: 0.92rem; color: var(--text); }
+
+.studio-top-nav {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.structured-group {
+  padding-top: 16px; margin-top: 16px; border-top: 1px solid var(--border);
+}
+.structured-group:first-of-type { padding-top: 0; margin-top: 0; border-top: 0; }
+.structured-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  margin-bottom: 10px; flex-wrap: wrap;
+}
+.structured-head h3 { margin: 0; font-size: 0.96rem; color: var(--text); }
+.structured-list { display: flex; flex-direction: column; gap: 12px; }
+.structured-empty {
+  padding: 14px 16px; border-radius: 14px; border: 1px dashed var(--border);
+  background: var(--surface-2); color: var(--muted); font-size: 0.84rem;
+}
+.structured-card {
+  padding: 14px; border-radius: 16px; background: var(--surface-2);
+  border: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px;
+}
+.structured-card-top {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+.structured-card-label { font-size: 0.8rem; font-weight: 700; color: var(--muted); }
+.structured-card .field { margin-bottom: 0; }
+.structured-card input,
+.structured-card textarea {
+  width: 100%; border-radius: 11px; border: 1px solid var(--border);
+  background: var(--surface-solid); color: var(--text); padding: 9px 11px;
+  font-family: inherit; font-size: 0.86rem;
+}
+.structured-card textarea { resize: vertical; line-height: 1.45; }
+
+.h-stat-num, .kpi-val, .cat-count, .ring-val, .pin-count, .tab-count {
+  font-variant-numeric: tabular-nums;
+}
+
+button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+  outline: 2px solid var(--indigo);
+  outline-offset: 2px;
+}
+
+@media (max-width: 767px) {
+  .btn:not(.small) { min-height: 42px; }
+  .btn.small { min-height: 36px; }
+  .structured-card { padding: 12px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important; animation-iteration-count: 1 !important;
