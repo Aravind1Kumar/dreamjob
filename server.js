@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { initDb, getProfile, updateProfile, getSettings, updateSettings } from './src/db.js';
 import { scoreJob, inferInternshipType, evaluateJobExpiration, parseDateToIso, getJobAgeDays } from './src/matcher.js';
-import { syncLiveSources, insertCustomJob, getSeedFallbackJobs, validateApplyUrl, revalidateJobLinks } from './src/sources.js';
+import { syncLiveSources, insertCustomJob, getSeedFallbackJobs, validateApplyUrl, revalidateJobLinks, deduplicateJobsInDb, dedupeJobList } from './src/sources.js';
 import { buildApplicationPackage } from './src/tailor.js';
 import { parseCvContent } from './src/cvParser.js';
 
@@ -144,10 +144,46 @@ export function createRequestHandler({ dbPath, linkFetcher = fetch } = {}) {
       j.closing_date || ''
     );
   }
+  deduplicateJobsInDb(db);
+
+  const resolveRequestUrl = (req) => {
+    const base = `http://${req.headers?.host || 'localhost'}`;
+    const urlObj = new URL(req.url || '/', base);
+    let pathname = urlObj.pathname;
+
+    if (pathname === '/api/index.js' || pathname === '/api/index' || pathname === '/api') {
+      const rawRewritten =
+        urlObj.searchParams.get('__path') ??
+        (typeof req.query?.__path === 'string' ? req.query.__path : '');
+      if (rawRewritten) {
+        const cleaned = String(rawRewritten).replace(/^\/+/, '');
+        pathname = cleaned.startsWith('api/') ? `/${cleaned}` : `/api/${cleaned}`;
+        urlObj.searchParams.delete('__path');
+      } else {
+        const origHeader =
+          req.headers?.['x-vercel-original-url'] ||
+          req.headers?.['x-forwarded-uri'] ||
+          req.headers?.['x-invoke-path'] ||
+          '';
+        if (origHeader) {
+          const origUrl = new URL(String(origHeader), base);
+          pathname = origUrl.pathname;
+          for (const [k, v] of origUrl.searchParams.entries()) {
+            if (!urlObj.searchParams.has(k)) urlObj.searchParams.set(k, v);
+          }
+        }
+      }
+    }
+
+    if (pathname.length > 1 && pathname.endsWith('/')) {
+      pathname = pathname.slice(0, -1);
+    }
+
+    return { urlObj, pathname };
+  };
 
   const handleRequest = async (req, res) => {
-    const urlObj = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-    const pathname = urlObj.pathname;
+    const { urlObj, pathname } = resolveRequestUrl(req);
 
     try {
       // --- API Routes ---
@@ -171,12 +207,16 @@ export function createRequestHandler({ dbPath, linkFetcher = fetch } = {}) {
 
       if (pathname === '/api/profile/parse-cv' && req.method === 'POST') {
         const body = await readBody(req);
-        const parsed = parseCvContent({
-          fileName: body.fileName || '',
-          base64Data: body.base64Data || '',
-          text: body.text || ''
-        });
-        return sendJson(res, 200, parsed);
+        try {
+          const parsed = await parseCvContent({
+            fileName: body.fileName || '',
+            base64Data: body.base64Data || '',
+            text: body.text || ''
+          });
+          return sendJson(res, 200, parsed);
+        } catch (err) {
+          return sendJson(res, 400, { error: err.message || 'Failed to parse resume file.' });
+        }
       }
 
       if (pathname === '/api/settings' && req.method === 'GET') {
@@ -224,18 +264,22 @@ export function createRequestHandler({ dbPath, linkFetcher = fetch } = {}) {
 
       if (pathname === '/api/boards' && req.method === 'POST') {
         const body = await readBody(req);
-        if (!body.provider || !body.slug || !body.company_name) {
+        const provider = String(body.provider || '').trim().toLowerCase();
+        const slug = String(body.slug || body.board_slug || '').trim().toLowerCase();
+        const companyName = String(body.company_name || body.company || '').trim();
+        const sponsorsUk = String(body.sponsors_uk || body.uk_sponsor_hint || 'unknown').trim().toLowerCase();
+        if (!provider || !slug || !companyName) {
           return sendJson(res, 400, { error: 'provider, slug, and company_name are required' });
         }
         db.prepare(`
           INSERT OR REPLACE INTO ats_boards (provider, slug, company_name, category, sponsors_uk, enabled)
           VALUES (?, ?, ?, ?, ?, 1)
         `).run(
-          body.provider.toLowerCase(),
-          body.slug.trim().toLowerCase(),
-          body.company_name.trim(),
+          provider,
+          slug,
+          companyName,
           body.category || 'General',
-          body.sponsors_uk || 'unknown'
+          sponsorsUk
         );
         return sendJson(res, 201, db.prepare('SELECT * FROM ats_boards ORDER BY company_name ASC').all());
       }
@@ -341,68 +385,86 @@ export function createRequestHandler({ dbPath, linkFetcher = fetch } = {}) {
           });
         }
 
-        const scoredAllActive = activeRows
-          .map((job) => ({
-            ...job,
-            match: scoreJob(job, profile),
-            application_status: appStatusMap.get(job.id) || null
-          }))
-          .sort((a, b) => b.match.score - a.match.score);
+        const scoredAllActive = dedupeJobList(
+          activeRows
+            .map((job) => ({
+              ...job,
+              match: scoreJob(job, profile),
+              application_status: appStatusMap.get(job.id) || null
+            }))
+            .sort((a, b) => {
+              const scoreDiff = b.match.score - a.match.score;
+              if (scoreDiff !== 0) return scoreDiff;
+              const ukDiff = Number(isUkHeroLocation(b.location)) - Number(isUkHeroLocation(a.location));
+              if (ukDiff !== 0) return ukDiff;
+              return String(b.posted_at || '').localeCompare(String(a.posted_at || ''));
+            }),
+          { mode: 'company_title' }
+        );
 
         const heroJobs = buildHeroJobs(scoredAllActive, 3);
 
-        const baseFiltered = activeRows
-          .filter((job) => {
-            if (query) {
-              const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
-              const hay = `${job.title} ${job.company} ${job.description} ${job.tags.join(' ')} ${job.role_category}`.toLowerCase();
-              if (!terms.every((t) => hay.includes(t))) return false;
-            }
-            if (roleCategory && roleCategory !== 'All' && job.role_category !== roleCategory) {
-              return false;
-            }
-            if (level && level !== 'All' && job.level !== level) {
-              return false;
-            }
-            if (workMode && workMode !== 'All' && job.work_mode !== workMode) {
-              return false;
-            }
-            if (location) {
-              const locTerms = location.toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
-              const hay = `${job.location} ${job.country} ${job.work_mode}`.toLowerCase();
-              if (!locTerms.some((t) => hay.includes(t))) return false;
-            }
-            if (visaType && visaType !== 'Any') {
-              if (visaType === 'Likely Sponsors' && job.visa_signal !== 'Likely Sponsors' && job.visa_signal !== 'Visa Friendly / Student OK') {
+        const baseFiltered = dedupeJobList(
+          activeRows
+            .filter((job) => {
+              if (query) {
+                const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+                const hay = `${job.title} ${job.company} ${job.description} ${job.tags.join(' ')} ${job.role_category}`.toLowerCase();
+                if (!terms.every((t) => hay.includes(t))) return false;
+              }
+              if (roleCategory && roleCategory !== 'All' && job.role_category !== roleCategory) {
                 return false;
               }
-              if (visaType === 'Skilled Worker / Work Visa' && job.visa_signal !== 'Likely Sponsors') {
+              if (level && level !== 'All' && job.level !== level) {
                 return false;
               }
-              if (visaType === 'Student / Intern Friendly' && job.visa_signal !== 'Visa Friendly / Student OK' && job.visa_signal !== 'Likely Sponsors') {
+              if (workMode && workMode !== 'All' && job.work_mode !== workMode) {
                 return false;
               }
-              if (visaType === 'Exclude No Sponsorship' && job.visa_signal === 'No Sponsorship') {
-                return false;
+              if (location) {
+                const locTerms = location.toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
+                const hay = `${job.location} ${job.country} ${job.work_mode}`.toLowerCase();
+                if (!locTerms.some((t) => hay.includes(t))) return false;
               }
-            }
-            if (exclude) {
-              const exList = exclude.toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
-              const titleLower = job.title.toLowerCase();
-              if (exList.some((ex) => titleLower.includes(ex))) return false;
-            }
-            return true;
-          })
-          .map((job) => {
-            const match = scoreJob(job, profile, { query, location, visaType, exclude });
-            return {
-              ...job,
-              match,
-              application_status: appStatusMap.get(job.id) || null
-            };
-          })
-          .filter((job) => job.match.score >= minScore)
-          .sort((a, b) => b.match.score - a.match.score);
+              if (visaType && visaType !== 'Any') {
+                if (visaType === 'Likely Sponsors' && job.visa_signal !== 'Likely Sponsors' && job.visa_signal !== 'Visa Friendly / Student OK') {
+                  return false;
+                }
+                if (visaType === 'Skilled Worker / Work Visa' && job.visa_signal !== 'Likely Sponsors') {
+                  return false;
+                }
+                if (visaType === 'Student / Intern Friendly' && job.visa_signal !== 'Visa Friendly / Student OK' && job.visa_signal !== 'Likely Sponsors') {
+                  return false;
+                }
+                if (visaType === 'Exclude No Sponsorship' && job.visa_signal === 'No Sponsorship') {
+                  return false;
+                }
+              }
+              if (exclude) {
+                const exList = exclude.toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
+                const titleLower = job.title.toLowerCase();
+                if (exList.some((ex) => titleLower.includes(ex))) return false;
+              }
+              return true;
+            })
+            .map((job) => {
+              const match = scoreJob(job, profile, { query, location, visaType, exclude });
+              return {
+                ...job,
+                match,
+                application_status: appStatusMap.get(job.id) || null
+              };
+            })
+            .filter((job) => job.match.score >= minScore)
+            .sort((a, b) => {
+              const scoreDiff = b.match.score - a.match.score;
+              if (scoreDiff !== 0) return scoreDiff;
+              const ukDiff = Number(isUkHeroLocation(b.location)) - Number(isUkHeroLocation(a.location));
+              if (ukDiff !== 0) return ukDiff;
+              return String(b.posted_at || '').localeCompare(String(a.posted_at || ''));
+            }),
+          { mode: 'company_title' }
+        );
 
         const isGraduate = (j) => j.level === 'Graduate' || j.level === 'Junior / Entry';
         const isSponsored = (j) => j.visa_signal === 'Likely Sponsors' || j.visa_signal === 'Visa Friendly / Student OK';
@@ -577,6 +639,10 @@ export function createRequestHandler({ dbPath, linkFetcher = fetch } = {}) {
         return sendJson(res, 200, { ok: true });
       }
 
+      if (pathname.startsWith('/api/')) {
+        return sendJson(res, 404, { error: `API route not found: ${pathname}` });
+      }
+
       // --- Static Frontend ---
       const safePath = pathname === '/' ? '/index.html' : pathname;
       const fullPath = path.resolve(PUBLIC_DIR, `.${safePath}`);
@@ -613,7 +679,7 @@ export function createRequestHandler({ dbPath, linkFetcher = fetch } = {}) {
   return handleRequest;
 }
 
-export function createAppServer({ dbPath, port = Number(process.env.PORT) || 3456, linkFetcher = fetch } = {}) {
+export function createAppServer({ dbPath, port = Number(process.env.PORT) || 3000, host = process.env.HOST || '0.0.0.0', linkFetcher = fetch } = {}) {
   const handleRequest = createRequestHandler({ dbPath, linkFetcher });
   const server = http.createServer(handleRequest);
   let maintenanceTimer = null;
@@ -622,7 +688,7 @@ export function createAppServer({ dbPath, port = Number(process.env.PORT) || 345
   server.runMaintenanceCycle = handleRequest.runMaintenanceCycle;
   server.start = () =>
     new Promise((resolve) => {
-      server.listen(port, '127.0.0.1', () => {
+      server.listen(port, host, () => {
         const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
         maintenanceTimer = setInterval(() => {
           handleRequest.runMaintenanceCycle(true);
@@ -651,9 +717,10 @@ export default async function handler(req, res) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const port = Number(process.env.PORT) || 3456;
-  const app = createAppServer({ port });
+  const port = Number(process.env.PORT) || 3000;
+  const host = process.env.HOST || '0.0.0.0';
+  const app = createAppServer({ port, host });
   app.start().then(() => {
-    console.log(`DreamJob running at http://127.0.0.1:${port}`);
+    console.log(`DreamJob running at http://${host}:${port}`);
   });
 }

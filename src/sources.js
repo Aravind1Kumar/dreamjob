@@ -37,6 +37,112 @@ async function fetchText(url) {
   return res.text();
 }
 
+const TRACKING_PARAM_RE = /^(?:utm_.*|ref|referrer|source|src|fbclid|gclid|mc_cid|mc_eid|trk|gh_src)$/i;
+
+export function normalizeDedupText(str = '') {
+  return String(str || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+export function normalizeApplyUrl(rawUrl = '') {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed || trimmed === '#') return '';
+  try {
+    const u = new URL(trimmed);
+    const keptParams = [];
+    for (const [k, v] of u.searchParams.entries()) {
+      if (!TRACKING_PARAM_RE.test(k)) keptParams.push([k.toLowerCase(), v]);
+    }
+    keptParams.sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]));
+    const qs = keptParams.length ? `?${new URLSearchParams(keptParams).toString()}` : '';
+    const cleanPath = u.pathname.replace(/\/+$/, '');
+    return `${u.protocol.toLowerCase()}//${u.hostname.toLowerCase()}${cleanPath}${qs}`;
+  } catch {
+    return trimmed.toLowerCase().replace(/\/+$/, '');
+  }
+}
+
+function rankJobForDedup(job, trackedIds = new Set()) {
+  let score = 0;
+  if (trackedIds.has(job.id) || job.application_status) score += 10000;
+  if (job.is_custom) score += 2000;
+  if (job.source && job.source !== 'Starter Feed') score += 500;
+  if (job.match?.score) score += Number(job.match.score) * 10;
+  if (/\b(united kingdom|uk|london|manchester|birmingham|edinburgh|glasgow|bristol|cambridge|oxford|leeds)\b/i.test(job.location || '')) {
+    score += 120;
+  }
+  if (job.posted_at) score += 40;
+  score += Math.min(200, Math.floor(String(job.description || '').length / 25));
+  return score;
+}
+
+/**
+ * Deduplicate an array of jobs either strictly (apply_url OR company+title+location)
+ * or by role identity (apply_url OR company+title) while preserving the highest-ranked posting.
+ */
+export function dedupeJobList(jobs = [], { mode = 'strict', trackedIds = new Set() } = {}) {
+  const seenUrls = new Set();
+  const seenKeys = new Set();
+  const result = [];
+
+  for (const job of jobs) {
+    const urlKey = normalizeApplyUrl(job.apply_url);
+    const companyKey = normalizeDedupText(job.company);
+    const titleKey = normalizeDedupText(job.title);
+    const locKey = normalizeDedupText(job.location);
+    const roleKey =
+      mode === 'company_title'
+        ? `${companyKey}|${titleKey}`
+        : `${companyKey}|${titleKey}|${locKey}`;
+
+    const isTracked = trackedIds.has(job.id) || Boolean(job.application_status);
+    if (!isTracked) {
+      if (urlKey && seenUrls.has(urlKey)) continue;
+      if (companyKey && titleKey && seenKeys.has(roleKey)) continue;
+    }
+
+    if (urlKey) seenUrls.add(urlKey);
+    if (companyKey && titleKey) seenKeys.add(roleKey);
+    result.push(job);
+  }
+  return result;
+}
+
+/**
+ * Remove duplicate untracked job rows from SQLite (matching normalized apply_url or company+title+location).
+ * Never deletes jobs referenced by user applications.
+ */
+export function deduplicateJobsInDb(db) {
+  const rows = db.prepare('SELECT * FROM jobs WHERE is_expired = 0').all();
+  const trackedIds = new Set(db.prepare('SELECT job_id FROM applications').all().map((a) => a.job_id));
+
+  // Sort highest-quality rows first so we always retain the best copy
+  const ranked = [...rows].sort((a, b) => {
+    const diff = rankJobForDedup(b, trackedIds) - rankJobForDedup(a, trackedIds);
+    if (diff !== 0) return diff;
+    return String(b.posted_at || b.fetched_at || '').localeCompare(String(a.posted_at || a.fetched_at || ''));
+  });
+
+  const kept = dedupeJobList(ranked, { mode: 'strict', trackedIds });
+  const keptIds = new Set(kept.map((j) => j.id));
+  const deleteStmt = db.prepare(`
+    DELETE FROM jobs
+    WHERE id = ?
+      AND id NOT IN (SELECT job_id FROM applications)
+  `);
+
+  let removed = 0;
+  for (const row of rows) {
+    if (!keptIds.has(row.id) && !trackedIds.has(row.id)) {
+      const info = deleteStmt.run(row.id);
+      removed += Number(info.changes || 0);
+    }
+  }
+  return { removed };
+}
+
 function makeJobId(source, externalId, title, company) {
   const raw = `${source}:${externalId || `${company}-${title}`}`;
   return crypto.createHash('sha1').update(raw).digest('hex').slice(0, 16);
@@ -518,6 +624,10 @@ export async function syncLiveSources(db, settings, options = {}) {
 
   let totalUpserted = 0;
   let skippedExpired = 0;
+  let skippedDuplicates = 0;
+  const seenBatchUrls = new Set();
+  const seenBatchKeys = new Set();
+
   for (const res of settled) {
     let addedForSource = 0;
     let expiredForSource = 0;
@@ -528,6 +638,15 @@ export async function syncLiveSources(db, settings, options = {}) {
         deleteUntrackedExpired.run(j.id);
         continue;
       }
+      const urlKey = normalizeApplyUrl(j.apply_url);
+      const strictKey = `${normalizeDedupText(j.company)}|${normalizeDedupText(j.title)}|${normalizeDedupText(j.location)}`;
+      if ((urlKey && seenBatchUrls.has(urlKey)) || seenBatchKeys.has(strictKey)) {
+        skippedDuplicates++;
+        continue;
+      }
+      if (urlKey) seenBatchUrls.add(urlKey);
+      seenBatchKeys.add(strictKey);
+
       upsert.run(
         j.id, j.external_id, j.source, j.title, j.company, j.location, j.country,
         j.work_mode, j.role_category, j.level, j.visa_signal, j.visa_notes,
@@ -545,7 +664,8 @@ export async function syncLiveSources(db, settings, options = {}) {
     });
   }
 
-  return { totalUpserted, skippedExpired, report };
+  const { removed: dbDuplicatesRemoved } = deduplicateJobsInDb(db);
+  return { totalUpserted, skippedExpired, skippedDuplicates: skippedDuplicates + dbDuplicatesRemoved, report };
 }
 
 export function insertCustomJob(db, input) {
@@ -571,12 +691,45 @@ export function insertCustomJob(db, input) {
     throw err;
   }
 
+  const newUrlKey = normalizeApplyUrl(job.apply_url);
+  const newStrictKey = `${normalizeDedupText(job.company)}|${normalizeDedupText(job.title)}|${normalizeDedupText(job.location)}`;
+  const existingMatch = db
+    .prepare('SELECT id, apply_url, company, title, location FROM jobs WHERE is_expired = 0')
+    .all()
+    .find((r) => {
+      if (newUrlKey && normalizeApplyUrl(r.apply_url) === newUrlKey) return true;
+      return `${normalizeDedupText(r.company)}|${normalizeDedupText(r.title)}|${normalizeDedupText(r.location)}` === newStrictKey;
+    });
+  if (existingMatch) {
+    job.id = existingMatch.id;
+  }
+
   db.prepare(`
-    INSERT OR REPLACE INTO jobs (
+    INSERT INTO jobs (
       id, external_id, source, title, company, location, country, work_mode,
       role_category, level, visa_signal, visa_notes, salary, apply_url,
       description, tags_json, posted_at, closing_date, fetched_at, is_custom
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), 1)
+    ON CONFLICT(id) DO UPDATE SET
+      title = excluded.title,
+      company = excluded.company,
+      location = excluded.location,
+      country = excluded.country,
+      work_mode = excluded.work_mode,
+      role_category = excluded.role_category,
+      level = excluded.level,
+      visa_signal = excluded.visa_signal,
+      visa_notes = excluded.visa_notes,
+      salary = excluded.salary,
+      apply_url = excluded.apply_url,
+      description = excluded.description,
+      tags_json = excluded.tags_json,
+      posted_at = excluded.posted_at,
+      closing_date = excluded.closing_date,
+      fetched_at = datetime('now'),
+      is_custom = 1,
+      is_expired = 0,
+      expiration_reason = ''
   `).run(
     job.id, job.external_id, job.source, job.title, job.company, job.location, job.country,
     job.work_mode, job.role_category, job.level, job.visa_signal, job.visa_notes,

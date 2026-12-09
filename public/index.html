@@ -73,10 +73,11 @@
       </span>
     </a>
 
-    <nav class="tabs" role="tablist">
+    <nav class="tabs" role="tablist" id="mainTabs">
+      <div class="tab-indicator" id="tabIndicator" aria-hidden="true"></div>
       <button class="tab active" data-tab="discover">Browse Jobs</button>
       <button class="tab" data-tab="studio">Apply Studio</button>
-      <button class="tab" data-tab="tracker">My Applications</button>
+      <button class="tab" data-tab="tracker">My Applications <span id="navAppCount" class="tab-count hidden">0</span></button>
       <button class="tab" data-tab="profile">My CV &amp; Profile</button>
     </nav>
 
@@ -216,7 +217,7 @@
         <!-- SINGLE ROW: STATS + ACTION BUTTONS (NO YOUR JOURNEY PILL) -->
         <div class="hero-bottom-bar">
           <div class="hero-stats">
-            <div class="stat-pill">
+            <button type="button" class="stat-pill interactive" id="statPillTotal" title="Show all open roles">
               <span class="sp-icon" aria-hidden="true">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
@@ -224,9 +225,9 @@
               </span>
               <strong class="h-stat-num" id="statCountTotal" data-target="0">0</strong>
               <span class="h-stat-lbl">Open Roles</span>
-            </div>
+            </button>
 
-            <div class="stat-pill">
+            <button type="button" class="stat-pill interactive" id="statPillSponsored" title="Filter to visa-sponsored roles">
               <span class="sp-icon" aria-hidden="true">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -234,9 +235,9 @@
               </span>
               <strong class="h-stat-num" id="statCountSponsored" data-target="0">0</strong>
               <span class="h-stat-lbl">Sponsored</span>
-            </div>
+            </button>
 
-            <div class="stat-pill">
+            <button type="button" class="stat-pill interactive" id="statPillCompanies" title="Explore UK roles on the map">
               <span class="sp-icon" aria-hidden="true">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/>
@@ -244,7 +245,7 @@
               </span>
               <strong class="h-stat-num" id="statCountCompanies" data-target="0">0</strong>
               <span class="h-stat-lbl">Companies</span>
-            </div>
+            </button>
           </div>
 
             <div class="actions-row">
@@ -371,6 +372,19 @@
         </button>
       </div>
 
+      <!-- QUICK INTERACTIVE FILTERS -->
+      <div class="quick-filter-bar reveal-section" id="quickFilterBar" aria-label="Quick role filters">
+        <div class="qf-chips">
+          <button type="button" class="qf-chip" data-qf="london">London</button>
+          <button type="button" class="qf-chip" data-qf="remote">Remote</button>
+          <button type="button" class="qf-chip" data-qf="sponsored">Visa Sponsored</button>
+          <button type="button" class="qf-chip" data-qf="new">New (7d)</button>
+          <button type="button" class="qf-chip" data-qf="closing">Closing Soon</button>
+          <button type="button" class="qf-chip" data-qf="highmatch">80%+ Match</button>
+        </div>
+        <div id="activeFiltersRow" class="active-filters-row hidden"></div>
+      </div>
+
       <!-- TOOLBAR -->
       <div class="results-meta reveal-section">
         <div class="actions-row">
@@ -384,6 +398,11 @@
             <button class="btn success small" id="btnBatchApply">Apply Selected</button>
             <button class="btn ghost small" id="btnClearBatch">Clear</button>
           </div>
+          <select id="fSort" class="upgrade-select compact-select" aria-label="Sort jobs" style="width:154px;">
+            <option value="match">Sort: Best Match</option>
+            <option value="newest">Sort: Newest</option>
+            <option value="closing">Sort: Closing Soon</option>
+          </select>
           <div class="view-toggle" id="viewToggle" role="group" aria-label="View mode">
             <div class="vt-slider"></div>
             <button type="button" class="vt-btn active" data-view="list">List</button>
@@ -706,9 +725,18 @@
               <div class="dz-icon">📄</div>
               <div>
                 <strong>Drop your CV here or click to upload</strong>
-                <div class="muted small">Supports PDF, DOCX, TXT, MD · Auto-extracts skills &amp; contact info</div>
+                <div class="muted small">Supports PDF, DOCX, TXT, MD · Auto-extracts name, contact, skills, education &amp; experience</div>
               </div>
             </label>
+            <div class="cv-paste-toggle-row">
+              <button type="button" class="btn ghost small" id="btnTogglePasteCv">Or paste resume text</button>
+            </div>
+            <div id="cvPasteBox" class="cv-paste-wrap hidden">
+              <textarea id="cvPasteText" rows="5" placeholder="Paste your full resume / CV text here and click Parse Resume..."></textarea>
+              <div class="actions-row" style="margin-top:8px;justify-content:flex-end;">
+                <button type="button" class="btn primary small magnetic" id="btnParsePastedCv">Parse Resume Text</button>
+              </div>
+            </div>
             <div id="cvParseBanner" class="banner hidden" style="margin-top:10px;"></div>
 
             <div class="two-col" style="margin-top:14px;">

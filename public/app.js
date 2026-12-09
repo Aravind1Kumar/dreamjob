@@ -27,7 +27,11 @@ const state = {
   lastExpiryCheckAt: Date.now(),
   heroSwapTimer: null,
   inFlightIds: new Set(),
-  pendingHeroApply: null
+  pendingHeroApply: null,
+  sortBy: 'match',
+  quickFilters: new Set(),
+  rawCv: '',
+  lastJobsData: null
 };
 
 const VISA_STAGE_INFO = {
@@ -142,8 +146,14 @@ async function api(url, options = {}) {
     headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
     ...options
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  const text = await res.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    data = { error: text || `Request failed (${res.status})` };
+  }
+  if (!res.ok) throw new Error(data?.error || `Request failed (${res.status})`);
   return data;
 }
 
@@ -325,6 +335,43 @@ function initCursorEffects() {
         l.style.transform = '';
       });
     });
+  }
+
+  initMagneticAndRipple();
+}
+
+function initMagneticAndRipple() {
+  if (!prefersReducedMotion()) {
+    document.addEventListener('pointermove', (e) => {
+      const btn = e.target?.closest?.('.magnetic');
+      document.querySelectorAll('.magnetic.is-magnetized').forEach((other) => {
+        if (other !== btn) {
+          other.classList.remove('is-magnetized');
+          other.style.transform = '';
+        }
+      });
+      if (!btn || btn.disabled) return;
+      const rect = btn.getBoundingClientRect();
+      const dx = ((e.clientX - rect.left) / rect.width - 0.5) * 8;
+      const dy = ((e.clientY - rect.top) / rect.height - 0.5) * 6;
+      btn.classList.add('is-magnetized');
+      btn.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+    }, { passive: true });
+
+    document.addEventListener('pointerdown', (e) => {
+      const btn = e.target?.closest?.('.btn');
+      if (!btn || btn.disabled) return;
+      const rect = btn.getBoundingClientRect();
+      const size = Math.max(rect.width, rect.height);
+      const ripple = document.createElement('span');
+      ripple.className = 'btn-ripple';
+      ripple.style.width = `${size}px`;
+      ripple.style.height = `${size}px`;
+      ripple.style.left = `${e.clientX - rect.left - size / 2}px`;
+      ripple.style.top = `${e.clientY - rect.top - size / 2}px`;
+      btn.appendChild(ripple);
+      setTimeout(() => ripple.remove(), 550);
+    }, { passive: true });
   }
 }
 
@@ -914,9 +961,38 @@ function scoreRingHtml(score, size = 48) {
 // TAB NAVIGATION
 // ==========================================
 
+function updateTabIndicator() {
+  const nav = $('mainTabs');
+  const ind = $('tabIndicator');
+  const active = nav?.querySelector('.tab.active');
+  if (!nav || !ind || !active) return;
+  const navRect = nav.getBoundingClientRect();
+  const actRect = active.getBoundingClientRect();
+  if (actRect.width === 0) return;
+  nav.classList.add('has-indicator');
+  ind.style.opacity = '1';
+  ind.style.width = `${actRect.width}px`;
+  ind.style.transform = `translate3d(${actRect.left - navRect.left}px, 0, 0)`;
+}
+
+function updateNavAppCount(bump = false) {
+  const badge = $('navAppCount');
+  if (!badge) return;
+  const n = state.applications.length;
+  badge.textContent = String(n);
+  badge.classList.toggle('hidden', n === 0);
+  if (bump && n > 0) {
+    badge.classList.remove('bump');
+    void badge.offsetWidth;
+    badge.classList.add('bump');
+  }
+  requestAnimationFrame(updateTabIndicator);
+}
+
 function switchTab(tabName) {
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === tabName));
   document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === `tab-${tabName}`));
+  requestAnimationFrame(updateTabIndicator);
   if (tabName === 'tracker') loadApplications();
   if (tabName === 'profile') loadProfile();
   if (tabName === 'studio' && !state.activeStudioJobId) renderStudioEmptyRecent();
@@ -1031,7 +1107,9 @@ function jobCardHtml(job, index = 0) {
   const delay = Math.min(index, 12) * 28;
 
   const matchedTags = (job.match?.matchedSkills || []).slice(0, 3);
-  const extraMatched = matchedTags.map((s) => `<span class="badge">${escapeHtml(s)}</span>`).join('');
+  const extraMatched = matchedTags
+    .map((s) => `<button type="button" class="badge badge-skill-filter" data-skill-filter="${escapeHtml(s)}" title="Filter jobs by ${escapeHtml(s)}">${escapeHtml(s)}</button>`)
+    .join('');
 
   return `
     <article class="job-card" data-job-id="${escapeHtml(job.id)}" style="animation-delay:${delay}ms">
@@ -1105,6 +1183,25 @@ function bindJobCardEvents(root) {
       if (e.target.closest('button, a')) return;
       openDrawer(card.dataset.jobId);
     });
+    if (!prefersReducedMotion()) {
+      card.addEventListener('pointermove', (e) => {
+        const rect = card.getBoundingClientRect();
+        card.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+        card.style.setProperty('--my', `${e.clientY - rect.top}px`);
+      }, { passive: true });
+    }
+  });
+
+  root.querySelectorAll('.badge-skill-filter').forEach((tag) => {
+    tag.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const skill = tag.dataset.skillFilter || '';
+      if (!skill) return;
+      $('fQuery').value = skill;
+      state.pageLimit = 60;
+      loadJobs(true);
+      showToast(`Filtered by skill: ${skill}`, 'success');
+    });
   });
 
   root.querySelectorAll('.round-selector').forEach((btn) => {
@@ -1127,8 +1224,20 @@ function bindJobCardEvents(root) {
   root.querySelectorAll('.btn-save-star').forEach((btn) => {
     btn.addEventListener('click', async (e) => {
       e.stopPropagation();
-      spawnSparkleBurst(btn);
-      await setJobStatus(btn.dataset.jobId, 'Saved', { toast: 'Saved' });
+      const jobId = btn.dataset.jobId;
+      const existing = getAppForJob(jobId);
+      btn.classList.remove('star-pop');
+      void btn.offsetWidth;
+      btn.classList.add('star-pop');
+      if (existing && existing.status === 'Saved') {
+        await api(`/api/applications/${encodeURIComponent(jobId)}`, { method: 'DELETE' });
+        await loadApplications();
+        await loadJobs(false);
+        showToast('Removed from saved');
+      } else {
+        spawnSparkleBurst(btn);
+        await setJobStatus(jobId, 'Saved', { toast: 'Saved to My Applications' });
+      }
     });
   });
 
@@ -1389,14 +1498,85 @@ function renderMapView(cityCounts) {
   }
 }
 
+function applyClientQuickFiltersAndSort(rawList) {
+  let list = rawList.filter((j) => !isClientJobExpired(j));
+  if (state.quickFilters.has('new')) {
+    list = list.filter((j) => isNewJob(j.posted_at));
+  }
+  if (state.quickFilters.has('closing')) {
+    list = list.filter((j) => isClosingSoon(j));
+  }
+  if (state.quickFilters.has('highmatch')) {
+    list = list.filter((j) => Number(j.match?.score || 0) >= 80);
+  }
+  if (state.sortBy === 'newest') {
+    list = [...list].sort((a, b) => String(b.posted_at || b.fetched_at || '').localeCompare(String(a.posted_at || a.fetched_at || '')));
+  } else if (state.sortBy === 'closing') {
+    list = [...list].sort((a, b) => {
+      const da = a.closing_date ? getDaysUntilClosingClient(a.closing_date) : 9999;
+      const db = b.closing_date ? getDaysUntilClosingClient(b.closing_date) : 9999;
+      return (da ?? 9999) - (db ?? 9999);
+    });
+  }
+  return list;
+}
+
+function renderActiveFilterChips() {
+  const row = $('activeFiltersRow');
+  if (!row) return;
+  const chips = [];
+  const q = $('fQuery')?.value.trim();
+  const loc = $('fLocation')?.value.trim() || state.mapCity;
+  const visa = $('fVisa')?.value;
+  const cat = $('fCategory')?.value;
+  const mode = $('fWorkMode')?.value;
+  const exc = $('fExclude')?.value.trim();
+
+  if (q) chips.push({ label: `Search: ${q}`, clear: () => { $('fQuery').value = ''; loadJobs(); } });
+  if (loc) chips.push({ label: `Location: ${loc}`, clear: () => { $('fLocation').value = ''; state.mapCity = ''; syncQuickFilterUi(); loadJobs(); } });
+  if (visa && visa !== 'Any') chips.push({ label: `Visa: ${visa}`, clear: () => { setVisaValue('Any', 'Any visa'); syncQuickFilterUi(); } });
+  if (cat && cat !== 'All') chips.push({ label: `Discipline: ${cat}`, clear: () => { $('fCategory').value = 'All'; syncCustomSelect($('fCategory')); loadJobs(); } });
+  if (mode && mode !== 'All') chips.push({ label: `Mode: ${mode}`, clear: () => { $('fWorkMode').value = 'All'; syncCustomSelect($('fWorkMode')); syncQuickFilterUi(); loadJobs(); } });
+  if (exc) chips.push({ label: `Exclude: ${exc}`, clear: () => { $('fExclude').value = ''; loadJobs(); } });
+  if (state.quickFilters.has('new')) chips.push({ label: 'New (7d)', clear: () => { state.quickFilters.delete('new'); syncQuickFilterUi(); if (state.lastJobsData) renderJobsList(state.lastJobsData); } });
+  if (state.quickFilters.has('closing')) chips.push({ label: 'Closing Soon', clear: () => { state.quickFilters.delete('closing'); syncQuickFilterUi(); if (state.lastJobsData) renderJobsList(state.lastJobsData); } });
+  if (state.quickFilters.has('highmatch')) chips.push({ label: '80%+ Match', clear: () => { state.quickFilters.delete('highmatch'); syncQuickFilterUi(); if (state.lastJobsData) renderJobsList(state.lastJobsData); } });
+
+  row.classList.toggle('hidden', chips.length === 0);
+  row.innerHTML = chips
+    .map((c, i) => `<button type="button" class="active-filter-chip" data-af-idx="${i}">${escapeHtml(c.label)} <span aria-hidden="true">×</span></button>`)
+    .join('');
+  row.querySelectorAll('.active-filter-chip').forEach((btn) => {
+    btn.addEventListener('click', () => chips[Number(btn.dataset.afIdx)]?.clear());
+  });
+}
+
+function syncQuickFilterUi() {
+  const locVal = ($('fLocation')?.value || state.mapCity || '').trim().toLowerCase();
+  const modeVal = $('fWorkMode')?.value || 'All';
+  const visaVal = $('fVisa')?.value || 'Any';
+  document.querySelectorAll('#quickFilterBar .qf-chip').forEach((chip) => {
+    const key = chip.dataset.qf;
+    let active = false;
+    if (key === 'london') active = locVal === 'london';
+    else if (key === 'remote') active = modeVal === 'Remote';
+    else if (key === 'sponsored') active = visaVal === 'Likely Sponsors' || visaVal === 'Skilled Worker / Work Visa';
+    else active = state.quickFilters.has(key);
+    chip.classList.toggle('active', active);
+  });
+  renderActiveFilterChips();
+}
+
 function renderJobsList(data) {
+  state.lastJobsData = data;
   const rawJobs = Array.isArray(data.jobs) ? data.jobs : [];
-  const jobs = rawJobs.filter((j) => !isClientJobExpired(j));
+  const jobs = applyClientQuickFiltersAndSort(rawJobs);
   const { categoryCounts, stats, cityCounts, heroJobs: serverHero } = data;
   state.jobs = jobs;
   state.totalDbRoles = stats?.totalRoles ?? jobs.length;
   state.heroJobs = selectHeroJobs(jobs, Array.isArray(serverHero) ? serverHero : []);
   renderHeroFloatingCards(state.heroJobs);
+  syncQuickFilterUi();
 
   $('countGraduate').textContent = Number(categoryCounts?.graduate ?? 0).toLocaleString();
   $('countSponsored').textContent = Number(categoryCounts?.sponsored ?? 0).toLocaleString();
@@ -1480,17 +1660,33 @@ function renderJobsList(data) {
 
 async function loadJobs(withSkeleton = false) {
   const seq = ++state.loadSeq;
+  const targetList = state.section === 'internships' ? $('summerInternshipsList') : $('jobsList');
   if (withSkeleton) {
-    renderSkeletonCards(state.section === 'internships' ? $('summerInternshipsList') : $('jobsList'), 6);
+    renderSkeletonCards(targetList, 6);
   }
-  const params = buildJobFilterParams();
-  const data = await api(`/api/jobs?${params.toString()}`);
-  if (seq !== state.loadSeq) return;
-  renderJobsList(data);
+  try {
+    const params = buildJobFilterParams();
+    const data = await api(`/api/jobs?${params.toString()}`);
+    if (seq !== state.loadSeq) return;
+    renderJobsList(data);
+  } catch (err) {
+    if (seq !== state.loadSeq) return;
+    console.error('Failed to load jobs:', err);
+    if (targetList) {
+      targetList.innerHTML = `<div class="empty-state"><p>Could not load jobs right now (${escapeHtml(err.message)}).</p><button type="button" class="btn primary small" id="btnRetryLoadJobs">Retry</button></div>`;
+      $('btnRetryLoadJobs')?.addEventListener('click', () => loadJobs(true));
+    }
+  }
 }
 
 function resetAllFilters() {
   state.section = 'all';
+  state.quickFilters.clear();
+  state.sortBy = 'match';
+  if ($('fSort')) {
+    $('fSort').value = 'match';
+    syncCustomSelect($('fSort'));
+  }
   document.querySelectorAll('.cat-card').forEach((c) => c.classList.remove('active'));
   $('fQuery').value = '';
   $('fLocation').value = '';
@@ -1502,6 +1698,7 @@ function resetAllFilters() {
   state.mapCity = '';
   state.pageLimit = 60;
   setVisaValue('Any', 'Any visa');
+  syncQuickFilterUi();
 }
 
 function initSearchSuggestions() {
@@ -1509,6 +1706,17 @@ function initSearchSuggestions() {
   const locEl = $('fLocation');
   const menu = $('searchSuggestions');
   if (!qEl || !locEl || !menu) return;
+  let activeIdx = -1;
+
+  const applyItem = (item) => {
+    if (!item) return;
+    if (item.dataset.target === 'location') locEl.value = item.dataset.label;
+    else qEl.value = item.dataset.label;
+    menu.classList.add('hidden');
+    activeIdx = -1;
+    state.pageLimit = 60;
+    loadJobs();
+  };
 
   const showFor = (val, targetType) => {
     const q = val.trim().toLowerCase();
@@ -1516,6 +1724,7 @@ function initSearchSuggestions() {
       (s) => (targetType === 'location' ? s.target === 'location' : true) && (!q || s.label.toLowerCase().includes(q))
     ).slice(0, 6);
 
+    activeIdx = -1;
     if (!matches.length || (!q && document.activeElement !== qEl && document.activeElement !== locEl)) {
       menu.classList.add('hidden');
       return;
@@ -1533,17 +1742,38 @@ function initSearchSuggestions() {
     menu.querySelectorAll('.suggestion-item').forEach((item) => {
       item.addEventListener('mousedown', (e) => {
         e.preventDefault();
-        if (item.dataset.target === 'location') locEl.value = item.dataset.label;
-        else qEl.value = item.dataset.label;
-        menu.classList.add('hidden');
-        state.pageLimit = 60;
-        loadJobs();
+        applyItem(item);
       });
     });
   };
 
+  const handleKeyNav = (e) => {
+    const items = Array.from(menu.querySelectorAll('.suggestion-item'));
+    if (e.key === 'ArrowDown' && !menu.classList.contains('hidden') && items.length) {
+      e.preventDefault();
+      activeIdx = (activeIdx + 1) % items.length;
+      items.forEach((it, idx) => it.classList.toggle('kb-active', idx === activeIdx));
+    } else if (e.key === 'ArrowUp' && !menu.classList.contains('hidden') && items.length) {
+      e.preventDefault();
+      activeIdx = (activeIdx - 1 + items.length) % items.length;
+      items.forEach((it, idx) => it.classList.toggle('kb-active', idx === activeIdx));
+    } else if (e.key === 'Enter') {
+      if (!menu.classList.contains('hidden') && activeIdx >= 0 && items[activeIdx]) {
+        e.preventDefault();
+        applyItem(items[activeIdx]);
+      } else {
+        menu.classList.add('hidden');
+        state.pageLimit = 60;
+        loadJobs(true);
+        $('categoryCards')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+  };
+
   qEl.addEventListener('focus', () => showFor(qEl.value, 'query'));
   locEl.addEventListener('focus', () => showFor(locEl.value, 'location'));
+  qEl.addEventListener('keydown', handleKeyNav);
+  locEl.addEventListener('keydown', handleKeyNav);
   qEl.addEventListener('input', debounce(() => {
     showFor(qEl.value, 'query');
     state.pageLimit = 60;
@@ -2226,8 +2456,10 @@ function renderTracker() {
 }
 
 async function loadApplications() {
+  const prevLen = state.applications.length;
   state.applications = await api('/api/applications');
   updateDawnProgress();
+  updateNavAppCount(state.applications.length !== prevLen);
   renderTracker();
   renderStudioEmptyRecent();
 }
@@ -2388,11 +2620,99 @@ function initSkillChipInput() {
   });
 }
 
+function flashSyncedField(el) {
+  if (!el) return;
+  el.classList.remove('field-synced');
+  void el.offsetWidth;
+  el.classList.add('field-synced');
+}
+
+async function applyParsedCvToProfile(parsed, sourceLabel = 'Resume') {
+  const isUntouchedDemo =
+    ($('pFullName').value.trim() === '' || $('pFullName').value.trim() === 'Aarav Sharma') &&
+    ($('pEmail').value.trim() === '' || $('pEmail').value.trim() === 'aarav.sharma@university.ac.uk');
+
+  const updatedFields = [];
+  const setField = (id, val, label) => {
+    if (!val || !$(id)) return;
+    $(id).value = val;
+    flashSyncedField($(id));
+    updatedFields.push(label);
+  };
+
+  setField('pFullName', parsed.full_name, 'name');
+  setField('pEmail', parsed.email, 'email');
+  setField('pPhone', parsed.phone, 'phone');
+  setField('pLocation', parsed.location, 'location');
+  setField('pLinkedin', parsed.linkedin, 'LinkedIn');
+  setField('pGithub', parsed.github, 'GitHub');
+  setField('pHeadline', parsed.headline, 'headline');
+  setField('pSummary', parsed.summary, 'summary');
+  setField('pExpectedGrad', parsed.expected_graduation, 'graduation');
+
+  if (Array.isArray(parsed.education) && parsed.education.length) {
+    $('pEducationJson').value = JSON.stringify(parsed.education, null, 2);
+    flashSyncedField($('pEducationJson'));
+    updatedFields.push(`${parsed.education.length} education`);
+  }
+  if (Array.isArray(parsed.experience) && parsed.experience.length) {
+    $('pExperienceJson').value = JSON.stringify(parsed.experience, null, 2);
+    flashSyncedField($('pExperienceJson'));
+    updatedFields.push(`${parsed.experience.length} experience`);
+  }
+  if (Array.isArray(parsed.projects) && parsed.projects.length) {
+    $('pProjectsJson').value = JSON.stringify(parsed.projects, null, 2);
+    flashSyncedField($('pProjectsJson'));
+    updatedFields.push(`${parsed.projects.length} projects`);
+  }
+
+  if (parsed.raw_cv) {
+    state.rawCv = parsed.raw_cv;
+  }
+
+  const parsedSkills = Array.isArray(parsed.skills) ? parsed.skills : [];
+  let skillsAdded = 0;
+  if (isUntouchedDemo && parsedSkills.length > 0) {
+    state.skillsList = [...parsedSkills];
+    skillsAdded = parsedSkills.length;
+  } else {
+    parsedSkills.forEach((skill) => {
+      if (!state.skillsList.some((s) => s.toLowerCase() === skill.toLowerCase())) {
+        state.skillsList.push(skill);
+        skillsAdded++;
+      }
+    });
+  }
+
+  renderSkillChips();
+  updateProfileStrengthAndPreview();
+  await saveProfile(true);
+
+  const summaryBits = [];
+  if (parsedSkills.length) summaryBits.push(`${parsedSkills.length} skills${skillsAdded !== parsedSkills.length ? ` (${skillsAdded} new)` : ''}`);
+  if (updatedFields.length) summaryBits.push(`updated ${updatedFields.slice(0, 5).join(', ')}`);
+
+  const banner = $('cvParseBanner');
+  if (banner) {
+    banner.classList.remove('hidden', 'banner-error');
+    banner.classList.add('banner-success');
+    banner.textContent = `Parsed ${sourceLabel} ✓${summaryBits.length ? ` · ${summaryBits.join(' · ')}` : ''}`;
+  }
+  showToast('CV parsed & synced to profile', 'success');
+}
+
 async function handleCvFileUpload(file) {
   if (!file) return;
   const banner = $('cvParseBanner');
+  banner.classList.remove('hidden', 'banner-error', 'banner-success');
   banner.textContent = `Parsing ${file.name}...`;
-  banner.classList.remove('hidden');
+
+  const maxBytes = 4 * 1024 * 1024;
+  if (file.size > maxBytes) {
+    banner.classList.add('banner-error');
+    banner.textContent = `File is ${(file.size / (1024 * 1024)).toFixed(1)} MB (limit is 4 MB). Please compress the PDF or paste your resume text below.`;
+    return;
+  }
 
   try {
     const base64Data = await new Promise((resolve, reject) => {
@@ -2410,26 +2730,42 @@ async function handleCvFileUpload(file) {
       body: JSON.stringify({ fileName: file.name, base64Data })
     });
 
-    if (parsed.email && !$('pEmail').value.includes('@')) $('pEmail').value = parsed.email;
-    if (parsed.phone && !$('pPhone').value.trim()) $('pPhone').value = parsed.phone;
-    if (parsed.linkedin && !$('pLinkedin').value.trim()) $('pLinkedin').value = parsed.linkedin;
-    if (parsed.github && !$('pGithub').value.trim()) $('pGithub').value = parsed.github;
-
-    const added = [];
-    (parsed.skills || []).forEach((skill) => {
-      if (!state.skillsList.some((s) => s.toLowerCase() === skill.toLowerCase())) {
-        state.skillsList.push(skill);
-        added.push(skill);
-      }
-    });
-    renderSkillChips();
-    updateProfileStrengthAndPreview();
-    await saveProfile(true);
-
-    banner.textContent = `Parsed ${file.name} · Extracted ${added.length} new skills${parsed.email ? ` & ${parsed.email}` : ''}.`;
-    showToast('CV parsed & synced to profile', 'success');
+    await applyParsedCvToProfile(parsed, file.name);
   } catch (err) {
-    banner.textContent = err.message;
+    banner.classList.remove('banner-success');
+    banner.classList.add('banner-error');
+    banner.textContent = err.message || 'Could not parse resume file.';
+    showToast(err.message || 'Resume parsing failed');
+  } finally {
+    const inp = $('cvFileInput');
+    if (inp) inp.value = '';
+  }
+}
+
+async function handleCvTextParse() {
+  const rawText = $('cvPasteText')?.value.trim() || '';
+  const banner = $('cvParseBanner');
+  if (rawText.length < 20) {
+    banner.classList.remove('hidden', 'banner-success');
+    banner.classList.add('banner-error');
+    banner.textContent = 'Please paste at least a few lines of your resume text first.';
+    return;
+  }
+  banner.classList.remove('hidden', 'banner-error', 'banner-success');
+  banner.textContent = 'Parsing pasted resume text...';
+
+  try {
+    const parsed = await api('/api/profile/parse-cv', {
+      method: 'POST',
+      body: JSON.stringify({ fileName: 'pasted-cv.txt', text: rawText })
+    });
+    await applyParsedCvToProfile(parsed, 'pasted resume');
+    $('cvPasteBox')?.classList.add('hidden');
+  } catch (err) {
+    banner.classList.remove('banner-success');
+    banner.classList.add('banner-error');
+    banner.textContent = err.message || 'Could not parse resume text.';
+    showToast(err.message || 'Resume parsing failed');
   }
 }
 
@@ -2451,6 +2787,14 @@ function initCvDropzone() {
     zone.classList.remove('dragover');
     if (e.dataTransfer.files?.[0]) handleCvFileUpload(e.dataTransfer.files[0]);
   });
+
+  $('btnTogglePasteCv')?.addEventListener('click', () => {
+    $('cvPasteBox')?.classList.toggle('hidden');
+    if (!$('cvPasteBox')?.classList.contains('hidden')) {
+      $('cvPasteText')?.focus();
+    }
+  });
+  $('btnParsePastedCv')?.addEventListener('click', handleCvTextParse);
 }
 
 function scheduleProfileAutosave() {
@@ -2469,6 +2813,10 @@ async function saveProfile(silent = false) {
     }
   };
 
+  const sponsorAns = $('pAuthSponsor').value.trim();
+  const rightAns = $('pAuthRight').value.trim();
+  const expectedGrad = $('pExpectedGrad').value.trim();
+
   const payload = {
     full_name: $('pFullName').value.trim(),
     email: $('pEmail').value.trim(),
@@ -2479,26 +2827,37 @@ async function saveProfile(silent = false) {
     headline: $('pHeadline').value.trim(),
     summary: $('pSummary').value.trim(),
     visa_status: $('pVisaStatus').value,
-    expected_graduation: $('pExpectedGrad').value.trim(),
+    expected_graduation: expectedGrad,
     skills: state.skillsList.slice(),
     education: parseJson('pEducationJson', state.profile?.education || []),
     experience: parseJson('pExperienceJson', state.profile?.experience || []),
     projects: parseJson('pProjectsJson', state.profile?.projects || []),
+    raw_cv: state.rawCv || state.profile?.raw_cv || '',
     work_auth: {
-      require_sponsorship: $('pAuthSponsor').value.trim(),
-      right_to_work: $('pAuthRight').value.trim()
+      ...(state.profile?.work_auth || {}),
+      require_sponsorship_uk: sponsorAns,
+      require_sponsorship: sponsorAns,
+      right_to_work_uk: rightAns,
+      right_to_work: rightAns,
+      expected_graduation: expectedGrad
     }
   };
 
-  state.profile = await api('/api/profile', { method: 'PUT', body: JSON.stringify(payload) });
-  $('autosaveStatus').textContent = 'Saved ✓';
-  if (!silent) showToast('Profile & CV saved', 'success');
-  await loadJobs(false);
+  try {
+    state.profile = await api('/api/profile', { method: 'PUT', body: JSON.stringify(payload) });
+    $('autosaveStatus').textContent = 'Saved ✓';
+    if (!silent) showToast('Profile & CV saved', 'success');
+    await loadJobs(false);
+  } catch (err) {
+    $('autosaveStatus').textContent = 'Save failed';
+    if (!silent) showToast(err.message || 'Could not save profile');
+  }
 }
 
 async function loadProfile() {
   const p = await api('/api/profile');
   state.profile = p;
+  state.rawCv = p.raw_cv || '';
   $('pFullName').value = p.full_name || '';
   $('pEmail').value = p.email || '';
   $('pPhone').value = p.phone || '';
@@ -2509,7 +2868,7 @@ async function loadProfile() {
   $('pSummary').value = p.summary || '';
   $('pVisaStatus').value = p.visa_status || 'Need Skilled Worker Visa Sponsorship';
   syncCustomSelect($('pVisaStatus'));
-  $('pExpectedGrad').value = p.expected_graduation || '';
+  $('pExpectedGrad').value = p.expected_graduation || p.work_auth?.expected_graduation || '';
 
   state.skillsList = Array.isArray(p.skills) ? [...p.skills] : [];
   renderSkillChips();
@@ -2517,8 +2876,8 @@ async function loadProfile() {
   $('pEducationJson').value = JSON.stringify(p.education || [], null, 2);
   $('pExperienceJson').value = JSON.stringify(p.experience || [], null, 2);
   $('pProjectsJson').value = JSON.stringify(p.projects || [], null, 2);
-  $('pAuthSponsor').value = p.work_auth?.require_sponsorship || '';
-  $('pAuthRight').value = p.work_auth?.right_to_work || '';
+  $('pAuthSponsor').value = p.work_auth?.require_sponsorship_uk || p.work_auth?.require_sponsorship || '';
+  $('pAuthRight').value = p.work_auth?.right_to_work_uk || p.work_auth?.right_to_work || '';
 
   updateProfileStrengthAndPreview();
   syncVisaStageFromProfile(p);
@@ -2537,23 +2896,27 @@ async function loadProfile() {
 
 function renderBoards(boards) {
   $('boardsList').innerHTML = boards
-    .map(
-      (b) => `
+    .map((b) => {
+      const company = b.company_name || b.company || 'Company';
+      const slug = b.slug || b.board_slug || '';
+      const sponsor = b.sponsors_uk || b.uk_sponsor_hint || 'unknown';
+      return `
       <div class="board-item">
         <div>
-          <strong>${escapeHtml(b.company)}</strong>
-          <span class="badge">${escapeHtml(b.provider)}/${escapeHtml(b.board_slug)}</span>
-          <span class="badge">${b.uk_sponsor_hint === 'yes' ? 'UK Sponsor' : b.uk_sponsor_hint === 'no' ? 'No Sponsor' : 'Check Visa'}</span>
+          <strong>${escapeHtml(company)}</strong>
+          <span class="badge">${escapeHtml(b.provider)}/${escapeHtml(slug)}</span>
+          <span class="badge">${sponsor === 'yes' ? 'UK Sponsor' : sponsor === 'no' ? 'No Sponsor' : 'Check Visa'}</span>
         </div>
         <button class="btn ghost small btn-del-board" data-id="${b.id}" type="button">Delete</button>
       </div>
-    `
-    )
+    `;
+    })
     .join('');
 
   document.querySelectorAll('.btn-del-board').forEach((btn) => {
     btn.addEventListener('click', async () => {
       await api(`/api/boards/${btn.dataset.id}`, { method: 'DELETE' });
+      showToast('Board removed');
       loadProfile();
     });
   });
@@ -2581,6 +2944,22 @@ function initProfileAutoBind() {
       sec?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   });
+
+  // Live scroll-spy for sticky profile navigation
+  if (typeof IntersectionObserver !== 'undefined') {
+    const profileSections = ['sec-basics', 'sec-experience', 'sec-skills', 'sec-visa'].map($).filter(Boolean);
+    const spy = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.find((en) => en.isIntersecting);
+        if (!visible) return;
+        document.querySelectorAll('.pnav-link').forEach((l) => {
+          l.classList.toggle('active', l.dataset.psec === visible.target.id);
+        });
+      },
+      { rootMargin: '-25% 0px -60% 0px', threshold: 0 }
+    );
+    profileSections.forEach((sec) => spy.observe(sec));
+  }
 }
 
 // ==========================================
@@ -2851,21 +3230,82 @@ function wireEvents() {
     btn.addEventListener('click', () => setTrackerView(btn.dataset.tview));
   });
 
+  // Interactive hero stat pills
+  $('statPillTotal')?.addEventListener('click', () => {
+    setActiveSection('all');
+    setViewMode('list');
+    $('categoryCards')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  $('statPillSponsored')?.addEventListener('click', () => {
+    setActiveSection('sponsored');
+    setViewMode('list');
+    $('categoryCards')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  $('statPillCompanies')?.addEventListener('click', () => {
+    setViewMode('map');
+    $('mapViewContainer')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  // Quick interactive filter chips & sort
+  document.querySelectorAll('#quickFilterBar .qf-chip').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const key = chip.dataset.qf;
+      state.pageLimit = 60;
+      if (key === 'london') {
+        const isOn = ($('fLocation').value.trim().toLowerCase() === 'london' || state.mapCity === 'London');
+        $('fLocation').value = isOn ? '' : 'London';
+        state.mapCity = '';
+        loadJobs(true);
+      } else if (key === 'remote') {
+        const isOn = $('fWorkMode').value === 'Remote';
+        $('fWorkMode').value = isOn ? 'All' : 'Remote';
+        syncCustomSelect($('fWorkMode'));
+        loadJobs(true);
+      } else if (key === 'sponsored') {
+        const isOn = $('fVisa').value === 'Likely Sponsors';
+        setVisaValue(isOn ? 'Any' : 'Likely Sponsors', isOn ? 'Any visa' : 'Visa Sponsored');
+      } else {
+        if (state.quickFilters.has(key)) state.quickFilters.delete(key);
+        else state.quickFilters.add(key);
+        syncQuickFilterUi();
+        if (state.lastJobsData) renderJobsList(state.lastJobsData);
+      }
+    });
+  });
+
+  $('fSort')?.addEventListener('change', () => {
+    state.sortBy = $('fSort').value || 'match';
+    if (state.lastJobsData) renderJobsList(state.lastJobsData);
+  });
+
+  window.addEventListener('resize', debounce(updateTabIndicator, 120));
+
   // Profile
   $('btnSaveProfile').addEventListener('click', () => saveProfile(false));
   $('btnAddBoard').addEventListener('click', async () => {
-    await api('/api/boards', {
-      method: 'POST',
-      body: JSON.stringify({
-        provider: $('bProvider').value,
-        company: $('bCompany').value.trim(),
-        board_slug: $('bSlug').value.trim(),
-        uk_sponsor_hint: $('bSponsor').value
-      })
-    });
-    $('bCompany').value = '';
-    $('bSlug').value = '';
-    loadProfile();
+    const companyName = $('bCompany').value.trim();
+    const slug = $('bSlug').value.trim();
+    if (!companyName || !slug) {
+      showToast('Enter both Company name and ATS slug');
+      return;
+    }
+    try {
+      await api('/api/boards', {
+        method: 'POST',
+        body: JSON.stringify({
+          provider: $('bProvider').value,
+          company_name: companyName,
+          slug,
+          sponsors_uk: $('bSponsor').value
+        })
+      });
+      $('bCompany').value = '';
+      $('bSlug').value = '';
+      showToast(`Added ${companyName} board`, 'success');
+      loadProfile();
+    } catch (err) {
+      showToast(err.message || 'Could not add board');
+    }
   });
   $('btnSaveSettings').addEventListener('click', async () => {
     const payload = {
@@ -2958,8 +3398,9 @@ function initAutoExpiryRefresh() {
   initCvDropzone();
   initProfileAutoBind();
   wireEvents();
+  requestAnimationFrame(updateTabIndicator);
 
-  await Promise.all([loadProfile(), loadApplications()]);
+  await Promise.allSettled([loadProfile(), loadApplications()]);
   await loadJobs(true);
   initAutoExpiryRefresh();
 

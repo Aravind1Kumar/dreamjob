@@ -399,7 +399,17 @@ test('Vercel serverless handler boots on VERCEL=1 using /tmp SQLite and handles 
     assert.equal(healthJson.ok, true);
     assert.ok(healthJson.counts.jobs >= 6);
 
-    const parsed = await invoke('POST', '/api/profile/parse-cv', {
+    // Simulate Vercel's actual rewrite behavior: /api/(.*) -> /api/index.js?__path=$1
+    const rewrittenHealth = await invoke('GET', '/api/index.js?__path=health');
+    assert.equal(rewrittenHealth.statusCode, 200);
+    assert.equal(JSON.parse(rewrittenHealth.body).ok, true);
+
+    const rewrittenJobs = await invoke('GET', '/api/index.js?__path=jobs&section=graduate');
+    assert.equal(rewrittenJobs.statusCode, 200);
+    const rewrittenJobsJson = JSON.parse(rewrittenJobs.body);
+    assert.ok(Array.isArray(rewrittenJobsJson.jobs) && rewrittenJobsJson.jobs.length >= 1);
+
+    const parsed = await invoke('POST', '/api/index.js?__path=profile/parse-cv', {
       fileName: 'cv.txt',
       text: 'alex@ox.ac.uk Skills: Python, TypeScript'
     });
@@ -409,4 +419,101 @@ test('Vercel serverless handler boots on VERCEL=1 using /tmp SQLite and handles 
     if (prevVercel === undefined) delete process.env.VERCEL;
     else process.env.VERCEL = prevVercel;
   }
+});
+
+test('deduplication removes duplicate roles while preserving location-specific search, and CV parser extracts full profile fields', async () => {
+  // Insert duplicate postings with same company + title across different cities and identical URL
+  const r1 = await fetch(`${baseUrl}/api/jobs/custom`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      title: 'Graduate Cloud Engineer 2027',
+      company: 'DedupTestCorp',
+      location: 'London, UK',
+      apply_url: 'https://deduptest.example.com/jobs/101?utm_source=linkedin',
+      description: 'Python Docker Kubernetes Skilled Worker visa sponsorship provided'
+    })
+  });
+  assert.equal(r1.status, 201);
+
+  const r2 = await fetch(`${baseUrl}/api/jobs/custom`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      title: 'Graduate Cloud Engineer 2027',
+      company: 'DedupTestCorp',
+      location: 'London, UK',
+      apply_url: 'https://deduptest.example.com/jobs/101?utm_source=indeed',
+      description: 'Python Docker Kubernetes Skilled Worker visa sponsorship provided'
+    })
+  });
+  assert.equal(r2.status, 201);
+
+  const r3 = await fetch(`${baseUrl}/api/jobs/custom`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      title: 'Graduate Cloud Engineer 2027',
+      company: 'DedupTestCorp',
+      location: 'Manchester, UK',
+      apply_url: 'https://deduptest.example.com/jobs/102',
+      description: 'Python Docker Kubernetes Skilled Worker visa sponsorship provided'
+    })
+  });
+  assert.equal(r3.status, 201);
+
+  // Unfiltered query should show only 1 card for DedupTestCorp | Graduate Cloud Engineer 2027
+  const allRes = await fetch(`${baseUrl}/api/jobs?section=all&q=DedupTestCorp`);
+  const allData = await allRes.json();
+  assert.equal(allData.total, 1);
+
+  // Filtering specifically for Manchester still finds the Manchester posting
+  const mcrRes = await fetch(`${baseUrl}/api/jobs?section=all&q=DedupTestCorp&location=Manchester`);
+  const mcrData = await mcrRes.json();
+  assert.equal(mcrData.total, 1);
+  assert.ok(mcrData.jobs[0].location.includes('Manchester'));
+
+  // Structured CV parsing extracts name, email, phone, location, education, experience, and skills
+  const fullResume = `
+Arvind Kumar
+London, UK | arvind.kumar@imperial.ac.uk | +44 7700 900456
+https://linkedin.com/in/arvind-kumar | https://github.com/arvind-kumar
+
+Summary
+Final-year MSc Computer Science student specializing in distributed systems and machine learning.
+
+Education
+Imperial College London | 2025 - 2027
+MSc Computer Science
+Expected Graduation: June 2027
+
+Experience
+Software Engineering Intern | Monzo | Jun 2026 - Sep 2026
+- Built high-throughput Go and Python microservices for real-time fraud scoring.
+- Reduced p99 API latency by 40% using Redis caching and PostgreSQL indexing.
+
+Projects
+DreamJob Platform | Node.js, TypeScript, SQLite
+- Built an ATS CV tailoring engine and visa-aware UK job matcher.
+
+Skills
+Python, TypeScript, Go, Docker, Kubernetes, PostgreSQL, Redis, PyTorch
+  `;
+  const parseRes = await fetch(`${baseUrl}/api/profile/parse-cv`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fileName: 'resume.txt', text: fullResume })
+  });
+  assert.equal(parseRes.status, 200);
+  const parsed = await parseRes.json();
+  assert.equal(parsed.full_name, 'Arvind Kumar');
+  assert.equal(parsed.email, 'arvind.kumar@imperial.ac.uk');
+  assert.equal(parsed.location, 'London, UK');
+  assert.ok(parsed.linkedin.includes('linkedin.com/in/arvind-kumar'));
+  assert.ok(parsed.github.includes('github.com/arvind-kumar'));
+  assert.equal(parsed.expected_graduation, 'June 2027');
+  assert.ok(parsed.education.length >= 1);
+  assert.ok(parsed.experience.length >= 1);
+  assert.ok(parsed.projects.length >= 1);
+  assert.ok(parsed.skills.includes('Python') && parsed.skills.includes('Kubernetes'));
 });

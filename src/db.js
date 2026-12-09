@@ -272,21 +272,53 @@ export function updateSettings(db, patch) {
   return getSettings(db);
 }
 
+function dedupeStringArray(arr) {
+  if (!Array.isArray(arr)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of arr) {
+    const clean = String(item || '').trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+  }
+  return out;
+}
+
 export function getProfile(db) {
   const row = db.prepare('SELECT * FROM profile WHERE id = 1').get();
+  const workAuth = safeJson(row.work_auth_json, {});
   return {
     ...row,
     education: safeJson(row.education_json, []),
     experience: safeJson(row.experience_json, []),
     projects: safeJson(row.projects_json, []),
-    skills: safeJson(row.skills_json, []),
-    work_auth: safeJson(row.work_auth_json, {}),
+    skills: dedupeStringArray(safeJson(row.skills_json, [])),
+    work_auth: workAuth,
+    expected_graduation: workAuth.expected_graduation || '',
     preferences: safeJson(row.preferences_json, {})
   };
 }
 
 export function updateProfile(db, body) {
   const current = getProfile(db);
+  const incomingWorkAuth = body.work_auth && typeof body.work_auth === 'object' ? body.work_auth : {};
+  const mergedWorkAuth = {
+    ...current.work_auth,
+    ...incomingWorkAuth
+  };
+  if (incomingWorkAuth.require_sponsorship !== undefined && incomingWorkAuth.require_sponsorship_uk === undefined) {
+    mergedWorkAuth.require_sponsorship_uk = incomingWorkAuth.require_sponsorship;
+  }
+  if (incomingWorkAuth.right_to_work !== undefined && incomingWorkAuth.right_to_work_uk === undefined) {
+    mergedWorkAuth.right_to_work_uk = incomingWorkAuth.right_to_work;
+  }
+  if (body.expected_graduation !== undefined) {
+    mergedWorkAuth.expected_graduation = String(body.expected_graduation || '').trim();
+  }
+
   const next = {
     full_name: body.full_name ?? current.full_name,
     email: body.email ?? current.email,
@@ -300,9 +332,9 @@ export function updateProfile(db, body) {
     education_json: JSON.stringify(body.education ?? current.education),
     experience_json: JSON.stringify(body.experience ?? current.experience),
     projects_json: JSON.stringify(body.projects ?? current.projects),
-    skills_json: JSON.stringify(body.skills ?? current.skills),
+    skills_json: JSON.stringify(dedupeStringArray(body.skills ?? current.skills)),
     visa_status: body.visa_status ?? current.visa_status,
-    work_auth_json: JSON.stringify(body.work_auth ?? current.work_auth),
+    work_auth_json: JSON.stringify(mergedWorkAuth),
     preferences_json: JSON.stringify(body.preferences ?? current.preferences),
     raw_cv: body.raw_cv ?? current.raw_cv
   };
