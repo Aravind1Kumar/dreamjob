@@ -1243,36 +1243,131 @@ function updateSelectedCount() {
   $('batchCountLabel').textContent = `${count} selected`;
 }
 
-function renderSkeletonCards(container, count = 6) {
+const LOADER_STATUS_MESSAGES = [
+  'Scanning UK graduate & visa-sponsored boards...',
+  'Checking UK sponsor signals & active openings...',
+  'Filtering out expired deadlines...',
+  'Ranking roles to match your skills & visa...'
+];
+
+let loaderMsgTimer = null;
+let loaderMsgIndex = 0;
+
+function stopLoaderMessageCycle() {
+  if (loaderMsgTimer) {
+    clearInterval(loaderMsgTimer);
+    loaderMsgTimer = null;
+  }
+}
+
+function startLoaderMessageCycle(initialMessage = null) {
+  stopLoaderMessageCycle();
+  loaderMsgIndex = 0;
+  const el = $('jobsLoaderMsg');
+  if (!el) return;
+  if (initialMessage) el.textContent = initialMessage;
+  if (prefersReducedMotion()) return;
+  loaderMsgTimer = setInterval(() => {
+    const target = $('jobsLoaderMsg');
+    if (!target) {
+      stopLoaderMessageCycle();
+      return;
+    }
+    loaderMsgIndex = (loaderMsgIndex + 1) % LOADER_STATUS_MESSAGES.length;
+    target.classList.add('is-swapping');
+    setTimeout(() => {
+      const current = $('jobsLoaderMsg');
+      if (!current) return;
+      current.textContent = LOADER_STATUS_MESSAGES[loaderMsgIndex];
+      current.classList.remove('is-swapping');
+    }, 180);
+  }, 1750);
+}
+
+function setJobsLoadingBar(active) {
+  const bar = $('jobsLoadingBar');
+  if (!bar) return;
+  bar.classList.toggle('is-active', Boolean(active));
+  bar.setAttribute('aria-busy', active ? 'true' : 'false');
+}
+
+function showSyncingBanner(text = 'Fetching fresh UK roles from live company boards...') {
+  const banner = $('syncStatusBanner');
+  if (!banner) return;
+  banner.className = 'banner banner-syncing';
+  banner.innerHTML = `
+    <div class="plane-dotted-track" aria-hidden="true">
+      <div class="plane-dotted-line"></div>
+      <img src="/assets/paper-plane.svg" alt="" class="plane-dotted-mover" />
+    </div>
+    <span>${escapeHtml(text)}</span>
+  `;
+}
+
+function renderSkeletonCards(container, count = 6, heading = 'Finding your best UK roles') {
   if (!container) return;
   const loaderHtml = `
-    <div class="plane-dotted-loader" aria-hidden="true">
-      <img src="/assets/logo-mark.svg" alt="" width="24" height="24" class="inline-logo-mark" />
-      <div class="plane-dotted-track">
-        <div class="plane-dotted-line"></div>
-        <img src="/assets/paper-plane.svg" alt="" class="plane-dotted-mover" />
+    <div class="jobs-loader-stage" role="status" aria-live="polite">
+      <div class="jls-flight-scene" aria-hidden="true">
+        <svg class="jls-route-svg" viewBox="0 0 360 68" fill="none">
+          <path class="jls-arc-bg" d="M 24 50 Q 180 -6 336 44" stroke="currentColor" stroke-width="2" stroke-dasharray="5 6" stroke-linecap="round" />
+          <path class="jls-arc-glow" d="M 24 50 Q 180 -6 336 44" stroke="url(#jlsGradDyn)" stroke-width="2.5" stroke-linecap="round" />
+          <defs>
+            <linearGradient id="jlsGradDyn" x1="24" y1="50" x2="336" y2="44" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#6C73E0" stop-opacity="0.15" />
+              <stop offset="50%" stop-color="#6C73E0" stop-opacity="0.95" />
+              <stop offset="100%" stop-color="#E9B85A" stop-opacity="0.95" />
+            </linearGradient>
+          </defs>
+          <g class="jls-pin jls-pin-1">
+            <circle cx="24" cy="50" r="9" class="jls-pin-ring" />
+            <circle cx="24" cy="50" r="4" class="jls-pin-core" />
+          </g>
+          <g class="jls-pin jls-pin-2">
+            <circle cx="180" cy="21" r="9" class="jls-pin-ring" />
+            <circle cx="180" cy="21" r="4" class="jls-pin-core" />
+          </g>
+          <g class="jls-pin jls-pin-3">
+            <circle cx="336" cy="44" r="9" class="jls-pin-ring" />
+            <circle cx="336" cy="44" r="4" class="jls-pin-core" />
+          </g>
+        </svg>
+        <div class="jls-plane-carrier">
+          <img src="/assets/paper-plane.svg" alt="" width="28" height="28" />
+          <span class="jls-sparkle s1">✦</span>
+          <span class="jls-sparkle s2">✦</span>
+        </div>
+        <div class="jls-cities">
+          <span>London</span>
+          <span>Manchester</span>
+          <span>Edinburgh</span>
+        </div>
       </div>
-      <span class="muted small">Matching live UK roles...</span>
+      <div class="jls-copy">
+        <div class="jls-title-row">
+          <img src="/assets/logo-mark.svg" alt="" width="22" height="22" class="inline-logo-mark" />
+          <strong class="jls-heading">${escapeHtml(heading)}</strong>
+        </div>
+        <p class="jls-subtitle" id="jobsLoaderMsg">${escapeHtml(LOADER_STATUS_MESSAGES[0])}</p>
+        <div class="jls-progress-track" aria-hidden="true">
+          <div class="jls-progress-sheen"></div>
+        </div>
+      </div>
     </div>
   `;
   container.innerHTML =
     loaderHtml +
     Array.from({ length: count })
       .map(
-        () => `
-      <div class="skeleton-card" aria-hidden="true">
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <div style="display:flex;gap:10px;align-items:center;flex:1;">
-            <div class="skel" style="width:42px;height:42px;border-radius:13px;"></div>
-            <div style="flex:1;"><div class="skel" style="height:14px;width:65%;margin-bottom:6px;"></div><div class="skel" style="height:11px;width:45%;"></div></div>
-          </div>
-          <div class="skel" style="width:46px;height:46px;border-radius:50%;"></div>
-        </div>
-        <div style="display:flex;gap:6px;"><div class="skel" style="height:22px;width:96px;border-radius:999px;"></div><div class="skel" style="height:22px;width:72px;border-radius:999px;"></div></div>
-        <div class="skel" style="height:34px;width:100%;border-radius:999px;margin-top:4px;"></div>
+        (_, idx) => `
+      <div class="skeleton-card" style="--skel-i:${idx}" aria-hidden="true">
+        <div class="skel-head"><div class="skel-id"><div class="skel skel-avatar"></div><div class="skel-lines"><div class="skel skel-title"></div><div class="skel skel-sub"></div></div></div><div class="skel skel-ring"></div></div>
+        <div class="skel-tags"><div class="skel skel-tag-lg"></div><div class="skel skel-tag-sm"></div></div>
+        <div class="skel skel-foot"></div>
       </div>`
       )
       .join('');
+  startLoaderMessageCycle();
 }
 
 function getAppForJob(jobId) {
@@ -1758,6 +1853,7 @@ function syncQuickFilterUi() {
 }
 
 function renderJobsList(data) {
+  stopLoaderMessageCycle();
   state.lastJobsData = data;
   const rawJobs = Array.isArray(data.jobs) ? data.jobs : [];
   const jobs = applyClientQuickFiltersAndSort(rawJobs);
@@ -1772,6 +1868,9 @@ function renderJobsList(data) {
   $('countSponsored').textContent = Number(categoryCounts?.sponsored ?? 0).toLocaleString();
   $('countInternships').textContent = Number(categoryCounts?.internships ?? 0).toLocaleString();
 
+  [$('statCountTotal'), $('statCountSponsored'), $('statCountCompanies')].forEach((el) => {
+    el?.classList.remove('h-stat-loading');
+  });
   const immediate = state.firstStatsLoaded;
   animateCountUp($('statCountTotal'), stats?.totalRoles ?? jobs.length, immediate);
   animateCountUp($('statCountSponsored'), stats?.sponsoredRoles ?? categoryCounts?.sponsored ?? 0, immediate);
@@ -1891,7 +1990,9 @@ function mergePrivateCustomJobs(data) {
 async function loadJobs(withSkeleton = false) {
   const seq = ++state.loadSeq;
   const targetList = state.section === 'internships' ? $('summerInternshipsList') : $('jobsList');
+  setJobsLoadingBar(true);
   if (withSkeleton) {
+    if ($('resultsCount')) $('resultsCount').textContent = 'Finding matching roles...';
     renderSkeletonCards(targetList, 6);
   }
   try {
@@ -1901,10 +2002,15 @@ async function loadJobs(withSkeleton = false) {
     renderJobsList(mergePrivateCustomJobs(data));
   } catch (err) {
     if (seq !== state.loadSeq) return;
+    stopLoaderMessageCycle();
     console.error('Failed to load jobs:', err);
     if (targetList) {
       targetList.innerHTML = `<div class="empty-state"><p>Could not load jobs right now (${escapeHtml(err.message)}).</p><button type="button" class="btn primary small" id="btnRetryLoadJobs">Retry</button></div>`;
       $('btnRetryLoadJobs')?.addEventListener('click', () => loadJobs(true));
+    }
+  } finally {
+    if (seq === state.loadSeq) {
+      setJobsLoadingBar(false);
     }
   }
 }
@@ -3519,6 +3625,8 @@ async function syncJobs() {
   btn.disabled = true;
   btn.classList.add('syncing');
   lbl.textContent = 'Syncing...';
+  setJobsLoadingBar(true);
+  showSyncingBanner('Syncing live roles from UK company boards...');
 
   try {
     const res = await api('/api/jobs/sync', {
@@ -3526,16 +3634,20 @@ async function syncJobs() {
       body: JSON.stringify({ sources, query: $('fQuery').value.trim(), location: $('fLocation').value.trim() || 'London' })
     });
     const skippedMsg = res.skippedExpired ? ` · Skipped ${res.skippedExpired} expired` : '';
-    $('syncStatusBanner').textContent = `Synced ${res.totalUpserted} active roles${skippedMsg}`;
-    $('syncStatusBanner').classList.remove('hidden');
+    const banner = $('syncStatusBanner');
+    banner.className = 'banner banner-success';
+    banner.textContent = `Synced ${res.totalUpserted} active roles${skippedMsg}`;
     await loadJobs(true);
     showToast(`Synced ${res.totalUpserted} active roles`, 'success');
   } catch (err) {
+    const banner = $('syncStatusBanner');
+    if (banner) banner.classList.add('hidden');
     showToast(err.message);
   } finally {
     btn.disabled = false;
     btn.classList.remove('syncing');
     lbl.textContent = 'Sync Live Jobs';
+    setJobsLoadingBar(false);
   }
 }
 
@@ -4055,7 +4167,11 @@ window.addEventListener('dreamjob:auth-changed', async (e) => {
     tabRo.observe($('mainTabs'));
   }
 
-  // Wait for Firebase Auth initialization before hydrating private user data
+  // Start rotating the frame-0 flight loader caption & fetch jobs immediately in parallel with Firebase Auth
+  startLoaderMessageCycle();
+  const initialJobsPromise = loadJobs(false);
+
+  // Hydrate Firebase Auth & private user data without blocking initial job render
   const fb = getFb();
   if (fb?.ready) {
     try {
@@ -4068,12 +4184,18 @@ window.addEventListener('dreamjob:auth-changed', async (e) => {
   renderAuthUi();
 
   await refreshPrivateCloudData();
-  await loadJobs(true);
+  await initialJobsPromise;
+  // If signed in with saved CV skills/custom jobs, seamlessly re-score loaded roles
+  if (state.user && (state.profile?.skills?.length || state.customJobs?.length)) {
+    await loadJobs(false);
+  }
   initAutoExpiryRefresh();
 
-  // On fresh ephemeral serverless containers, populate live boards asynchronously in the background
+  // On fresh ephemeral serverless containers, populate live boards asynchronously with subtle progress feedback
   if ((state.totalDbRoles ?? state.jobs.length) <= 12 && !sessionStorage.getItem('dreamjob_live_bootstrapped')) {
     sessionStorage.setItem('dreamjob_live_bootstrapped', '1');
+    setJobsLoadingBar(true);
+    showSyncingBanner('Loading additional live UK company roles...');
     api('/api/jobs/sync', {
       method: 'POST',
       body: JSON.stringify({
@@ -4081,7 +4203,22 @@ window.addEventListener('dreamjob:auth-changed', async (e) => {
         location: 'London'
       })
     })
-      .then(() => loadJobs(false))
-      .catch(() => {});
+      .then(async (res) => {
+        await loadJobs(false);
+        const banner = $('syncStatusBanner');
+        if (banner && res?.totalUpserted) {
+          banner.className = 'banner banner-success';
+          banner.textContent = `Loaded ${res.totalUpserted} fresh UK roles from live boards`;
+          setTimeout(() => banner.classList.add('hidden'), 4200);
+        } else {
+          banner?.classList.add('hidden');
+        }
+      })
+      .catch(() => {
+        $('syncStatusBanner')?.classList.add('hidden');
+      })
+      .finally(() => {
+        setJobsLoadingBar(false);
+      });
   }
 })();

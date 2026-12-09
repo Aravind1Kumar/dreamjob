@@ -226,7 +226,7 @@
                   <rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
                 </svg>
               </span>
-              <strong class="h-stat-num" id="statCountTotal" data-target="0">0</strong>
+              <strong class="h-stat-num h-stat-loading" id="statCountTotal" data-target="0">&nbsp;</strong>
               <span class="h-stat-lbl">Open Roles</span>
             </button>
 
@@ -236,7 +236,7 @@
                   <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
                 </svg>
               </span>
-              <strong class="h-stat-num" id="statCountSponsored" data-target="0">0</strong>
+              <strong class="h-stat-num h-stat-loading" id="statCountSponsored" data-target="0">&nbsp;</strong>
               <span class="h-stat-lbl">Sponsored</span>
             </button>
 
@@ -246,7 +246,7 @@
                   <path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/>
                 </svg>
               </span>
-              <strong class="h-stat-num" id="statCountCompanies" data-target="0">0</strong>
+              <strong class="h-stat-num h-stat-loading" id="statCountCompanies" data-target="0">&nbsp;</strong>
               <span class="h-stat-lbl">Companies</span>
             </button>
           </div>
@@ -445,9 +445,92 @@
         </div>
       </div>
 
+      <!-- SLIM LOADING BAR FOR LIVE FETCHES & FILTER REFRESHES -->
+      <div id="jobsLoadingBar" class="jobs-loading-bar is-active" role="progressbar" aria-label="Loading jobs" aria-busy="true">
+        <div class="jobs-loading-bar-fill"></div>
+      </div>
+
       <!-- LIST VIEW -->
       <div id="listViewContainer">
-        <div id="jobsList" class="jobs-grid"></div>
+        <div id="jobsList" class="jobs-grid">
+          <div class="jobs-loader-stage" role="status" aria-live="polite">
+            <div class="jls-flight-scene" aria-hidden="true">
+              <svg class="jls-route-svg" viewBox="0 0 360 68" fill="none">
+                <path class="jls-arc-bg" d="M 24 50 Q 180 -6 336 44" stroke="currentColor" stroke-width="2" stroke-dasharray="5 6" stroke-linecap="round" />
+                <path class="jls-arc-glow" d="M 24 50 Q 180 -6 336 44" stroke="url(#jlsGrad)" stroke-width="2.5" stroke-linecap="round" />
+                <defs>
+                  <linearGradient id="jlsGrad" x1="24" y1="50" x2="336" y2="44" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#6C73E0" stop-opacity="0.15" />
+                    <stop offset="50%" stop-color="#6C73E0" stop-opacity="0.95" />
+                    <stop offset="100%" stop-color="#E9B85A" stop-opacity="0.95" />
+                  </linearGradient>
+                </defs>
+                <g class="jls-pin jls-pin-1">
+                  <circle cx="24" cy="50" r="9" class="jls-pin-ring" />
+                  <circle cx="24" cy="50" r="4" class="jls-pin-core" />
+                </g>
+                <g class="jls-pin jls-pin-2">
+                  <circle cx="180" cy="21" r="9" class="jls-pin-ring" />
+                  <circle cx="180" cy="21" r="4" class="jls-pin-core" />
+                </g>
+                <g class="jls-pin jls-pin-3">
+                  <circle cx="336" cy="44" r="9" class="jls-pin-ring" />
+                  <circle cx="336" cy="44" r="4" class="jls-pin-core" />
+                </g>
+              </svg>
+              <div class="jls-plane-carrier">
+                <img src="/assets/paper-plane.svg" alt="" width="28" height="28" />
+                <span class="jls-sparkle s1">✦</span>
+                <span class="jls-sparkle s2">✦</span>
+              </div>
+              <div class="jls-cities">
+                <span>London</span>
+                <span>Manchester</span>
+                <span>Edinburgh</span>
+              </div>
+            </div>
+            <div class="jls-copy">
+              <div class="jls-title-row">
+                <img src="/assets/logo-mark.svg" alt="" width="22" height="22" class="inline-logo-mark" />
+                <strong class="jls-heading">Finding your best UK roles</strong>
+              </div>
+              <p class="jls-subtitle" id="jobsLoaderMsg">Scanning UK graduate &amp; visa-sponsored boards...</p>
+              <div class="jls-progress-track" aria-hidden="true">
+                <div class="jls-progress-sheen"></div>
+              </div>
+            </div>
+          </div>
+          <div class="skeleton-card" style="--skel-i:0" aria-hidden="true">
+            <div class="skel-head"><div class="skel-id"><div class="skel skel-avatar"></div><div class="skel-lines"><div class="skel skel-title"></div><div class="skel skel-sub"></div></div></div><div class="skel skel-ring"></div></div>
+            <div class="skel-tags"><div class="skel skel-tag-lg"></div><div class="skel skel-tag-sm"></div></div>
+            <div class="skel skel-foot"></div>
+          </div>
+          <div class="skeleton-card" style="--skel-i:1" aria-hidden="true">
+            <div class="skel-head"><div class="skel-id"><div class="skel skel-avatar"></div><div class="skel-lines"><div class="skel skel-title"></div><div class="skel skel-sub"></div></div></div><div class="skel skel-ring"></div></div>
+            <div class="skel-tags"><div class="skel skel-tag-lg"></div><div class="skel skel-tag-sm"></div></div>
+            <div class="skel skel-foot"></div>
+          </div>
+          <div class="skeleton-card" style="--skel-i:2" aria-hidden="true">
+            <div class="skel-head"><div class="skel-id"><div class="skel skel-avatar"></div><div class="skel-lines"><div class="skel skel-title"></div><div class="skel skel-sub"></div></div></div><div class="skel skel-ring"></div></div>
+            <div class="skel-tags"><div class="skel skel-tag-lg"></div><div class="skel skel-tag-sm"></div></div>
+            <div class="skel skel-foot"></div>
+          </div>
+          <div class="skeleton-card" style="--skel-i:3" aria-hidden="true">
+            <div class="skel-head"><div class="skel-id"><div class="skel skel-avatar"></div><div class="skel-lines"><div class="skel skel-title"></div><div class="skel skel-sub"></div></div></div><div class="skel skel-ring"></div></div>
+            <div class="skel-tags"><div class="skel skel-tag-lg"></div><div class="skel skel-tag-sm"></div></div>
+            <div class="skel skel-foot"></div>
+          </div>
+          <div class="skeleton-card" style="--skel-i:4" aria-hidden="true">
+            <div class="skel-head"><div class="skel-id"><div class="skel skel-avatar"></div><div class="skel-lines"><div class="skel skel-title"></div><div class="skel skel-sub"></div></div></div><div class="skel skel-ring"></div></div>
+            <div class="skel-tags"><div class="skel skel-tag-lg"></div><div class="skel skel-tag-sm"></div></div>
+            <div class="skel skel-foot"></div>
+          </div>
+          <div class="skeleton-card" style="--skel-i:5" aria-hidden="true">
+            <div class="skel-head"><div class="skel-id"><div class="skel skel-avatar"></div><div class="skel-lines"><div class="skel skel-title"></div><div class="skel skel-sub"></div></div></div><div class="skel skel-ring"></div></div>
+            <div class="skel-tags"><div class="skel skel-tag-lg"></div><div class="skel skel-tag-sm"></div></div>
+            <div class="skel skel-foot"></div>
+          </div>
+        </div>
 
         <div id="internshipsContainer" class="hidden">
           <div class="internship-block">
