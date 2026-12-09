@@ -283,7 +283,9 @@ function upgradeSelect(selectEl, compact = false) {
 }
 
 function upgradeAllSelects() {
-  document.querySelectorAll('select.upgrade-select').forEach((el) => upgradeSelect(el, false));
+  document.querySelectorAll('select.upgrade-select').forEach((el) => {
+    upgradeSelect(el, el.classList.contains('compact-select'));
+  });
 }
 
 // ==========================================
@@ -966,13 +968,12 @@ function updateTabIndicator() {
   const ind = $('tabIndicator');
   const active = nav?.querySelector('.tab.active');
   if (!nav || !ind || !active) return;
-  const navRect = nav.getBoundingClientRect();
-  const actRect = active.getBoundingClientRect();
-  if (actRect.width === 0) return;
+  if (active.offsetWidth === 0) return;
   nav.classList.add('has-indicator');
   ind.style.opacity = '1';
-  ind.style.width = `${actRect.width}px`;
-  ind.style.transform = `translate3d(${actRect.left - navRect.left}px, 0, 0)`;
+  ind.style.width = `${active.offsetWidth}px`;
+  ind.style.height = `${active.offsetHeight}px`;
+  ind.style.transform = `translate3d(${active.offsetLeft}px, ${active.offsetTop}px, 0)`;
 }
 
 function updateNavAppCount(bump = false) {
@@ -3399,6 +3400,13 @@ function initAutoExpiryRefresh() {
   initProfileAutoBind();
   wireEvents();
   requestAnimationFrame(updateTabIndicator);
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => requestAnimationFrame(updateTabIndicator)).catch(() => {});
+  }
+  if (typeof ResizeObserver !== 'undefined' && $('mainTabs')) {
+    const tabRo = new ResizeObserver(() => requestAnimationFrame(updateTabIndicator));
+    tabRo.observe($('mainTabs'));
+  }
 
   await Promise.allSettled([loadProfile(), loadApplications()]);
   await loadJobs(true);

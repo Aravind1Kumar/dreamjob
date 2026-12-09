@@ -148,23 +148,6 @@
 
           <div class="hero-visual-stage" id="heroParallaxStage">
             <img src="/assets/hero-isometric.jpg" alt="Isometric UK career illustration with suitcase, Big Ben, and paper plane" class="hero-iso-img parallax-layer" data-depth="0.025" />
-            <div id="heroFloatingCards" class="hero-floating-cards" aria-label="Top live matching UK jobs">
-              <div class="floating-card fc-skeleton fc-pos-0" aria-hidden="true">
-                <div class="skel" style="height:13px;width:72%;margin-bottom:6px;"></div>
-                <div class="skel" style="height:10px;width:54%;margin-bottom:8px;"></div>
-                <div class="skel" style="height:22px;width:100%;border-radius:999px;"></div>
-              </div>
-              <div class="floating-card fc-skeleton fc-pos-1" aria-hidden="true">
-                <div class="skel" style="height:13px;width:76%;margin-bottom:6px;"></div>
-                <div class="skel" style="height:10px;width:58%;margin-bottom:8px;"></div>
-                <div class="skel" style="height:22px;width:100%;border-radius:999px;"></div>
-              </div>
-              <div class="floating-card fc-skeleton fc-pos-2" aria-hidden="true">
-                <div class="skel" style="height:13px;width:68%;margin-bottom:6px;"></div>
-                <div class="skel" style="height:10px;width:50%;margin-bottom:8px;"></div>
-                <div class="skel" style="height:22px;width:100%;border-radius:999px;"></div>
-              </div>
-            </div>
           </div>
 
           <!-- FULL-WIDTH 3-FIELD SEARCH BAR -->
@@ -254,6 +237,25 @@
                 <img src="/assets/paper-plane.svg" alt="" class="plane-icon" aria-hidden="true" />
                 <span id="syncBtnLabel">Sync Live Jobs</span>
               </button>
+            </div>
+          </div>
+
+          <!-- TOP LIVE MATCHING ROLES (NON-OVERLAPPING 3-COLUMN STRIP) -->
+          <div id="heroFloatingCards" class="hero-floating-cards" aria-label="Top live matching UK jobs">
+            <div class="floating-card fc-skeleton fc-pos-0" aria-hidden="true">
+              <div class="skel" style="height:13px;width:72%;margin-bottom:6px;"></div>
+              <div class="skel" style="height:10px;width:54%;margin-bottom:8px;"></div>
+              <div class="skel" style="height:22px;width:100%;border-radius:999px;"></div>
+            </div>
+            <div class="floating-card fc-skeleton fc-pos-1" aria-hidden="true">
+              <div class="skel" style="height:13px;width:76%;margin-bottom:6px;"></div>
+              <div class="skel" style="height:10px;width:58%;margin-bottom:8px;"></div>
+              <div class="skel" style="height:22px;width:100%;border-radius:999px;"></div>
+            </div>
+            <div class="floating-card fc-skeleton fc-pos-2" aria-hidden="true">
+              <div class="skel" style="height:13px;width:68%;margin-bottom:6px;"></div>
+              <div class="skel" style="height:10px;width:50%;margin-bottom:8px;"></div>
+              <div class="skel" style="height:22px;width:100%;border-radius:999px;"></div>
             </div>
           </div>
         </div>
@@ -628,7 +630,7 @@
               <button type="button" class="vt-btn active" data-tview="table">Table</button>
               <button type="button" class="vt-btn" data-tview="board">Board</button>
             </div>
-            <select id="trackerStatusFilter" class="upgrade-select" style="width:170px;">
+            <select id="trackerStatusFilter" class="upgrade-select compact-select" style="width:170px;">
               <option value="All">All Stages</option>
               <option value="Saved">Saved</option>
               <option value="Ready to Apply">Ready to Apply</option>
@@ -638,7 +640,7 @@
               <option value="Offer">Offer</option>
               <option value="Rejected">Rejected</option>
             </select>
-            <a class="btn secondary" href="/api/applications/export.csv">Export CSV</a>
+            <a class="btn secondary small" href="/api/applications/export.csv">Export CSV</a>
           </div>
         </div>
 
