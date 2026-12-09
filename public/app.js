@@ -275,6 +275,73 @@ const UK_MAP_PINS = [
   { city: 'London', x: 71, y: 80, zx: -24, zy: -34 }
 ];
 
+const UK_CITY_PROFILES = {
+  London: {
+    gradSalary: '£38k – £65k',
+    salaryNote: 'Quant & Big Tech often £70k+',
+    avgRent: '£950 – £1,450/mo',
+    rentNote: 'Zone 2–3 flatshare typical',
+    sponsorDensity: 'Very High',
+    vibe: 'Europe’s largest FinTech, AI, quant & global graduate-scheme hub with the highest concentration of Skilled Worker sponsors.'
+  },
+  Manchester: {
+    gradSalary: '£30k – £45k',
+    salaryNote: 'Strong value vs living costs',
+    avgRent: '£650 – £950/mo',
+    rentNote: 'City centre / Salford flatshare',
+    sponsorDensity: 'High',
+    vibe: 'Fast-growing UK tech, media & e-commerce hub with major engineering offices, lively student scene and walkable districts.'
+  },
+  Edinburgh: {
+    gradSalary: '£32k – £48k',
+    salaryNote: 'Strong FinTech & AI salaries',
+    avgRent: '£700 – £1,050/mo',
+    rentNote: 'Central / Leith flatshare',
+    sponsorDensity: 'High',
+    vibe: 'Leading UK hub for AI research, financial services & scale-ups with historic charm and high quality of life.'
+  },
+  Cambridge: {
+    gradSalary: '£36k – £55k',
+    salaryNote: 'DeepTech & AI research premium',
+    avgRent: '£750 – £1,100/mo',
+    rentNote: 'Cycle-friendly city',
+    sponsorDensity: 'High',
+    vibe: 'Silicon Fen — world-class AI labs, semiconductors, biotech and R&D engineering 50 mins from London King’s Cross.'
+  },
+  Bristol: {
+    gradSalary: '£31k – £46k',
+    salaryNote: 'Aerospace, robotics & FinTech',
+    avgRent: '£700 – £1,000/mo',
+    rentNote: 'Clifton / Harbourside flatshare',
+    sponsorDensity: 'Moderate–High',
+    vibe: 'Creative, sunny Southwest tech & engineering city famous for robotics, clean energy, aerospace and independent culture.'
+  },
+  Birmingham: {
+    gradSalary: '£29k – £42k',
+    salaryNote: 'Consulting, banking & rail tech',
+    avgRent: '£600 – £880/mo',
+    rentNote: 'Jewellery Quarter / city centre',
+    sponsorDensity: 'Moderate–High',
+    vibe: 'Central UK hub for Big 4 consulting, retail banking tech hubs (HSBC, Goldman) and strong nationwide rail links.'
+  },
+  Leeds: {
+    gradSalary: '£29k – £42k',
+    salaryNote: 'HealthTech, digital & banking',
+    avgRent: '£580 – £850/mo',
+    rentNote: 'Very graduate-budget friendly',
+    sponsorDensity: 'Moderate',
+    vibe: 'Vibrant Northern hub for digital consultancies, FinTech and NHS/HealthTech engineering with affordable living.'
+  },
+  Glasgow: {
+    gradSalary: '£30k – £44k',
+    salaryNote: 'Banking tech & software hubs',
+    avgRent: '£600 – £880/mo',
+    rentNote: 'West End / Finnieston flatshare',
+    sponsorDensity: 'Moderate–High',
+    vibe: 'Major engineering centres for global banks (JPMorgan, Morgan Stanley, Barclays) plus a friendly music & arts culture.'
+  }
+};
+
 const PIPELINE_STEPS = ['Saved', 'Applied', 'Interview', 'Offer'];
 const KANBAN_STAGES = ['Saved', 'Ready to Apply', 'Applied', 'Assessment / OA', 'Interview', 'Offer'];
 
@@ -493,11 +560,67 @@ function initTheme() {
 function initCursorEffects() {
   if (prefersReducedMotion()) return;
   const glow = $('cursorGlow');
-  if (glow) {
-    window.addEventListener('pointermove', (e) => {
-      glow.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0) translate(-50%, -50%)`;
-    }, { passive: true });
+  const isFinePointer = window.matchMedia && window.matchMedia('(pointer: fine)').matches;
+
+  let trailLayer = null;
+  if (isFinePointer) {
+    trailLayer = document.createElement('div');
+    trailLayer.className = 'cursor-trail-layer';
+    trailLayer.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(trailLayer);
   }
+
+  let lastX = -999;
+  let lastY = -999;
+  let lastSpawnAt = 0;
+  let symbolStep = 0;
+
+  window.addEventListener('pointermove', (e) => {
+    if (glow) {
+      glow.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0) translate(-50%, -50%)`;
+    }
+    if (!trailLayer || e.pointerType === 'touch') return;
+
+    const tag = e.target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+    const now = performance.now();
+    const dxMove = e.clientX - lastX;
+    const dyMove = e.clientY - lastY;
+    const dist = Math.hypot(dxMove, dyMove);
+    if (dist < 44 || now - lastSpawnAt < 65) return;
+
+    lastX = e.clientX;
+    lastY = e.clientY;
+    lastSpawnAt = now;
+
+    if (trailLayer.childElementCount >= 22) {
+      trailLayer.firstElementChild?.remove();
+    }
+
+    const el = document.createElement('span');
+    symbolStep += 1;
+    const mintAccent = symbolStep % 4 === 0;
+    el.className = `cursor-symbol is-pound${mintAccent ? ' is-pound-mint' : ''}`;
+    el.textContent = '£';
+    const r0 = (Math.random() * 18 - 9).toFixed(1);
+    const r1 = (Number(r0) + (Math.random() * 20 - 10)).toFixed(1);
+    el.style.setProperty('--r0', `${r0}deg`);
+    el.style.setProperty('--r1', `${r1}deg`);
+
+    const scatterX = (Math.random() * 18 - 9).toFixed(1);
+    const scatterY = (Math.random() * 14 - 7).toFixed(1);
+    const driftX = (Math.random() * 26 - 13).toFixed(1);
+    const driftY = (-24 - Math.random() * 18).toFixed(1);
+
+    el.style.setProperty('--sx', `${(e.clientX + Number(scatterX)).toFixed(1)}px`);
+    el.style.setProperty('--sy', `${(e.clientY + Number(scatterY)).toFixed(1)}px`);
+    el.style.setProperty('--dx', `${driftX}px`);
+    el.style.setProperty('--dy', `${driftY}px`);
+
+    trailLayer.appendChild(el);
+    setTimeout(() => el.remove(), 800);
+  }, { passive: true });
 
   const stage = $('heroParallaxStage');
   const hero = $('heroSection');
@@ -1776,11 +1899,97 @@ function renderMapView(cityCounts) {
   $('mapCityHeading').textContent = state.mapCity ? `${state.mapCity} Roles` : 'All UK & Remote Roles';
   const visibleJobs = state.jobs.slice(0, state.pageLimit);
   $('mapCityCount').textContent = `${state.jobs.length.toLocaleString()} ${state.jobs.length === 1 ? 'role' : 'roles'}`;
+  renderCityInsightCard(state.mapCity, state.jobs, cityCounts);
   const mapList = $('mapJobsList');
   if (mapList) {
     mapList.innerHTML = visibleJobs.length ? visibleJobs.map((j, i) => jobCardHtml(j, i)).join('') : emptyJobsHtml();
     bindJobCardEvents(mapList);
   }
+}
+
+function renderCityInsightCard(city, jobs, cityCounts) {
+  const card = $('mapCityInsightCard');
+  if (!card) return;
+
+  if (!city || !UK_CITY_PROFILES[city]) {
+    const topCities = Object.keys(UK_CITY_PROFILES)
+      .sort((a, b) => (cityCounts?.[b] || 0) - (cityCounts?.[a] || 0))
+      .slice(0, 6);
+    card.innerHTML = `
+      <div class="ci-top">
+        <div>
+          <h4 class="ci-city-name">Compare UK Tech &amp; Graduate Hubs</h4>
+          <p class="ci-vibe">Select a city on the map or pick a hub below to see typical graduate salary, monthly rent, and top live hiring companies.</p>
+        </div>
+      </div>
+      <div class="ci-quick-cities">
+        ${topCities
+          .map(
+            (c) => `<button type="button" class="ci-city-btn" data-jump-city="${escapeHtml(c)}">${escapeHtml(c)} · ${Number(cityCounts?.[c] || 0).toLocaleString()}</button>`
+          )
+          .join('')}
+      </div>
+    `;
+    card.querySelectorAll('[data-jump-city]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.mapCity = btn.dataset.jumpCity;
+        state.pageLimit = 60;
+        loadJobs();
+      });
+    });
+    return;
+  }
+
+  const info = UK_CITY_PROFILES[city];
+  const companyCounts = new Map();
+  (jobs || []).forEach((j) => {
+    const name = String(j.company || '').trim();
+    if (!name) return;
+    companyCounts.set(name, (companyCounts.get(name) || 0) + 1);
+  });
+  const topCompanies = Array.from(companyCounts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4)
+    .map(([name]) => name);
+
+  const sponsoredInCity = (jobs || []).filter(
+    (j) => j.visa_signal === 'Likely Sponsors' || j.visa_signal === 'Visa Friendly / Student OK'
+  ).length;
+
+  card.innerHTML = `
+    <div class="ci-top">
+      <div>
+        <h4 class="ci-city-name">${escapeHtml(city)} · Graduate &amp; Living Snapshot</h4>
+        <p class="ci-vibe">${escapeHtml(info.vibe)}</p>
+      </div>
+      <span class="badge visa-ok">${sponsoredInCity.toLocaleString()} sponsored live</span>
+    </div>
+    <div class="ci-metrics">
+      <div class="ci-metric">
+        <span class="ci-metric-lbl">Typical Graduate Pay</span>
+        <strong class="ci-metric-val">${escapeHtml(info.gradSalary)}</strong>
+        <span class="ci-metric-sub">${escapeHtml(info.salaryNote)}</span>
+      </div>
+      <div class="ci-metric">
+        <span class="ci-metric-lbl">Avg Monthly Rent</span>
+        <strong class="ci-metric-val">${escapeHtml(info.avgRent)}</strong>
+        <span class="ci-metric-sub">${escapeHtml(info.rentNote)}</span>
+      </div>
+      <div class="ci-metric">
+        <span class="ci-metric-lbl">Visa Sponsor Density</span>
+        <strong class="ci-metric-val">${escapeHtml(info.sponsorDensity)}</strong>
+        <span class="ci-metric-sub">UK Home Office licensed hubs</span>
+      </div>
+    </div>
+    <div class="ci-bottom">
+      <span>Top hiring right now: <span class="ci-companies">${topCompanies.length ? escapeHtml(topCompanies.join(' · ')) : 'Explore live listings below'}</span></span>
+      <button type="button" class="btn ghost small" id="btnCiClearCity">Compare all UK cities</button>
+    </div>
+  `;
+  $('btnCiClearCity')?.addEventListener('click', () => {
+    state.mapCity = '';
+    loadJobs();
+  });
 }
 
 function applyClientQuickFiltersAndSort(rawList) {
@@ -2237,6 +2446,7 @@ function openDrawer(jobId) {
     ${job.closing_date ? `<span class="badge">Closes ${escapeHtml(job.closing_date)}</span>` : ''}
   `;
   $('drawerVisaInfo').textContent = (job.match?.reasons || []).concat(job.match?.warnings || []).join(' · ') || 'Review employer visa details before applying.';
+  renderDrawerVisaChecker(job);
 
   $('drawerMatchedSkills').innerHTML = matched.length
     ? matched.map((s) => `<span class="badge visa-ok">✓ ${escapeHtml(s)}</span>`).join('')
@@ -2286,6 +2496,110 @@ function refreshDrawerIfOpen() {
   if (!state.activeDrawerJobId) return;
   const app = getAppForJob(state.activeDrawerJobId);
   renderDrawerPipeline(state.activeDrawerJobId, app?.status || '');
+}
+
+function parseUkAnnualSalary(job) {
+  const hay = `${job?.salary || ''} ${(job?.description || '').slice(0, 600)}`;
+  const matches = [...hay.matchAll(/£\s*(\d{2,3}(?:,\d{3})|\d{2,3})\s*(k)?/gi)];
+  const values = [];
+  for (const m of matches) {
+    let num = Number(String(m[1]).replace(/,/g, ''));
+    if (!Number.isFinite(num)) continue;
+    if (m[2] || num < 200) num *= 1000;
+    if (num >= 18000 && num <= 350000) values.push(num);
+  }
+  if (!values.length) return null;
+  return { min: Math.min(...values), max: Math.max(...values) };
+}
+
+function evaluateUkVisaFit(job, isNewEntrant = true) {
+  const isIntern = job.level === 'Internship' || job.level === 'Industrial Placement';
+  const noSponsor = job.visa_signal === 'No Sponsorship';
+  const likelySponsor = job.visa_signal === 'Likely Sponsors' || job.visa_signal === 'Visa Friendly / Student OK';
+  const salaryInfo = parseUkAnnualSalary(job);
+  const threshold = isNewEntrant ? 30960 : 38700;
+
+  let studentStatus = { label: 'After Grad', cls: 'is-warn', note: 'Full-time permanent roles normally start after finishing your Student Visa course (switch to Graduate Route or Skilled Worker).' };
+  if (isIntern) {
+    studentStatus = noSponsor
+      ? { label: 'Check Page', cls: 'is-warn', note: 'UK Student Visa permits full-time summer internships & assessed placements, though this listing flags work-right restrictions.' }
+      : { label: 'Eligible', cls: 'is-good', note: 'UK Student Visa covers full-time vacation internships and assessed industrial placements without separate sponsorship.' };
+  }
+
+  const gradRouteStatus = noSponsor
+    ? { label: 'Check Page', cls: 'is-warn', note: 'Graduate Route gives 2 years unrestricted work right, but check if the employer requires permanent right to work without future sponsorship.' }
+    : { label: 'Strong Fit', cls: 'is-good', note: '2-year UK Graduate Route lets you start immediately without employer sponsorship while building toward Skilled Worker.' };
+
+  let swStatus;
+  if (noSponsor) {
+    swStatus = { label: 'Unlikely', cls: 'is-no', note: 'Job posting indicates no Skilled Worker visa sponsorship for this role.' };
+  } else if (salaryInfo) {
+    if (salaryInfo.max >= threshold) {
+      swStatus = {
+        label: likelySponsor ? 'Strong Fit' : 'Meets Salary',
+        cls: likelySponsor ? 'is-good' : 'is-warn',
+        note: `Listed salary (up to £${salaryInfo.max.toLocaleString()}) meets the £${threshold.toLocaleString()} ${isNewEntrant ? 'New Entrant' : 'Standard'} Skilled Worker threshold${likelySponsor ? ' and employer shows positive sponsor signal.' : ' — confirm sponsor license on portal.'}`
+      };
+    } else {
+      swStatus = {
+        label: 'Below Threshold',
+        cls: 'is-warn',
+        note: `Listed salary (up to £${salaryInfo.max.toLocaleString()}) is below the £${threshold.toLocaleString()} ${isNewEntrant ? 'New Entrant' : 'Standard'} Skilled Worker floor.`
+      };
+    }
+  } else {
+    swStatus = likelySponsor
+      ? { label: 'Likely Eligible', cls: 'is-good', note: `Employer shows positive UK sponsor signal. Target salary at or above £${threshold.toLocaleString()} (${isNewEntrant ? 'New Entrant 70% discount' : 'Standard Skilled Worker floor'}).` }
+      : { label: 'Verify Sponsor', cls: 'is-warn', note: `Salary & sponsorship not explicitly confirmed — check employer on the UK Sponsor Register (threshold: £${threshold.toLocaleString()}).` };
+  }
+
+  return { studentStatus, gradRouteStatus, swStatus, threshold, salaryInfo };
+}
+
+function renderDrawerVisaChecker(job) {
+  const container = $('drawerVisaChecker');
+  if (!container || !job) return;
+  const isNewEntrant = state.visaNewEntrant !== false;
+  const result = evaluateUkVisaFit(job, isNewEntrant);
+
+  container.innerHTML = `
+    <div class="vc-head">
+      <span class="vc-title">UK Visa Pathway Checker</span>
+      <label class="vc-toggle" title="Applies if you're under 26 or switching from a UK Student/Graduate Visa">
+        <input type="checkbox" id="vcNewEntrantToggle" ${isNewEntrant ? 'checked' : ''} />
+        <span>New Entrant (Under 26 / UK Grad)</span>
+      </label>
+    </div>
+    <div class="vc-rows">
+      <div class="vc-row">
+        <div class="vc-row-main">
+          <span class="vc-route-name">Student Visa</span>
+          <span class="vc-route-note">${escapeHtml(result.studentStatus.note)}</span>
+        </div>
+        <span class="vc-status ${result.studentStatus.cls}">${escapeHtml(result.studentStatus.label)}</span>
+      </div>
+      <div class="vc-row">
+        <div class="vc-row-main">
+          <span class="vc-route-name">Graduate Route (2 yrs)</span>
+          <span class="vc-route-note">${escapeHtml(result.gradRouteStatus.note)}</span>
+        </div>
+        <span class="vc-status ${result.gradRouteStatus.cls}">${escapeHtml(result.gradRouteStatus.label)}</span>
+      </div>
+      <div class="vc-row">
+        <div class="vc-row-main">
+          <span class="vc-route-name">Skilled Worker (${isNewEntrant ? '£30,960 floor' : '£38,700 floor'})</span>
+          <span class="vc-route-note">${escapeHtml(result.swStatus.note)}</span>
+        </div>
+        <span class="vc-status ${result.swStatus.cls}">${escapeHtml(result.swStatus.label)}</span>
+      </div>
+    </div>
+    <div class="vc-footnote">Guide based on UK Skilled Worker thresholds (£30,960 New Entrant · £38,700 Standard). Always confirm exact role code &amp; offer terms with HR.</div>
+  `;
+
+  $('vcNewEntrantToggle')?.addEventListener('change', (e) => {
+    state.visaNewEntrant = e.target.checked;
+    renderDrawerVisaChecker(job);
+  });
 }
 
 // ==========================================
@@ -2452,12 +2766,90 @@ async function openStudio(jobId, regenerate = false) {
     $('cvPreviewFrame').srcdoc = state.activeCvHtml;
 
     renderScreeningAnswers($('screeningAnswersList'), preparedApp.screening_answers || []);
+    state.activeInterviewPrep = pkg.interviewPrep || null;
+    renderInterviewPrep(pkg.interviewPrep);
   } catch (err) {
     console.error('Failed to open Apply Studio:', err);
     showToast(err.message || 'Could not prepare tailored package for this role');
   } finally {
     $('studioLoadingText')?.classList.add('hidden');
   }
+}
+
+function renderInterviewPrep(prep) {
+  const root = $('interviewPrepContent');
+  const subtitle = $('interviewPrepSubtitle');
+  if (!root) return;
+  if (!prep) {
+    root.innerHTML = '<p class="muted small">Open any role to generate tailored interview questions and STAR prompts.</p>';
+    return;
+  }
+  if (subtitle) {
+    subtitle.textContent = `Tailored for ${prep.company} · ${prep.category}`;
+  }
+
+  const talkingHtml = (prep.talkingPoints || [])
+    .map((pt) => `<li>${escapeHtml(pt)}</li>`)
+    .join('');
+
+  const questionsHtml = (prep.questions || [])
+    .map(
+      (q, idx) => `
+      <details class="ip-q-item" ${idx === 0 ? 'open' : ''}>
+        <summary>
+          <span class="ip-q-meta">
+            <span>${escapeHtml(q.tag || 'Question')}</span>
+            <span class="ip-q-chevron" aria-hidden="true">▾</span>
+          </span>
+          <span class="ip-q-text">${escapeHtml(q.question)}</span>
+        </summary>
+        <div class="ip-star-guide"><strong>How to answer (STAR):</strong> ${escapeHtml(q.starGuide)}</div>
+      </details>
+    `
+    )
+    .join('');
+
+  const askHtml = (prep.questionsToAsk || [])
+    .map((q) => `<li>${escapeHtml(q)}</li>`)
+    .join('');
+
+  root.innerHTML = `
+    <div>
+      <p class="ip-block-title">Key Talking Points</p>
+      <ul class="ip-points">${talkingHtml}</ul>
+    </div>
+    <div>
+      <p class="ip-block-title">Likely Interview Questions (Click any to reveal STAR prompt)</p>
+      <div class="ip-q-list">${questionsHtml}</div>
+    </div>
+    <div>
+      <p class="ip-block-title">Smart Questions to Ask ${escapeHtml(prep.company)}</p>
+      <ul class="ip-points">${askHtml}</ul>
+    </div>
+    ${prep.gapBridge ? `<div class="ip-gap-tip"><strong>Skill Bridge Tip:</strong> ${escapeHtml(prep.gapBridge)}</div>` : ''}
+  `;
+}
+
+function formatInterviewPrepText(prep) {
+  if (!prep) return '';
+  const lines = [
+    `INTERVIEW PREP PACK — ${prep.title} at ${prep.company}`,
+    '',
+    'KEY TALKING POINTS:',
+    ...(prep.talkingPoints || []).map((p) => `- ${p}`),
+    '',
+    'LIKELY INTERVIEW QUESTIONS & STAR GUIDES:',
+    ...(prep.questions || []).flatMap((q, i) => [
+      `${i + 1}. [${q.tag}] ${q.question}`,
+      `   STAR Guide: ${q.starGuide}`
+    ]),
+    '',
+    `QUESTIONS TO ASK ${prep.company.toUpperCase()}:`,
+    ...(prep.questionsToAsk || []).map((q) => `- ${q}`),
+    '',
+    `SKILL BRIDGE TIP: ${prep.gapBridge || ''}`
+  ];
+  return lines.join('\n');
 }
 
 async function saveActiveApplication(overrideStatus = null) {
@@ -3387,6 +3779,117 @@ function initCvDropzone() {
   $('btnParsePastedCv')?.addEventListener('click', handleCvTextParse);
 }
 
+async function handleQuickBrowseCvFile(file) {
+  if (!file) return;
+  const maxBytes = 4 * 1024 * 1024;
+  if (file.size > maxBytes) {
+    showToast(`File is ${(file.size / (1024 * 1024)).toFixed(1)} MB (limit is 4 MB).`);
+    return;
+  }
+
+  setJobsLoadingBar(true);
+  showToast(`Scanning ${file.name} & matching UK roles...`);
+
+  try {
+    const base64Data = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = String(reader.result || '');
+        resolve(result.includes(',') ? result.split(',')[1] : result);
+      };
+      reader.onerror = () => reject(new Error('Failed to read CV file'));
+      reader.readAsDataURL(file);
+    });
+
+    const parsed = await api('/api/profile/parse-cv', {
+      method: 'POST',
+      body: JSON.stringify({ fileName: file.name, base64Data })
+    });
+
+    await applyParsedCvToProfile(parsed, file.name);
+    updateCvNudgeBanner();
+
+    const activeTab = document.querySelector('.tab.active')?.dataset?.tab;
+    if (activeTab !== 'discover') {
+      switchTab('discover');
+    }
+
+    await loadJobs(false);
+    const listGrid = state.section === 'internships' ? $('summerInternshipsList') : $('jobsList');
+    if (listGrid) {
+      listGrid.classList.remove('is-rescoring');
+      void listGrid.offsetWidth;
+      listGrid.classList.add('is-rescoring');
+      setTimeout(() => listGrid.classList.remove('is-rescoring'), 750);
+    }
+
+    const total = state.jobs.length;
+    const strong = state.jobs.filter((j) => Number(j.match?.score || 0) >= 70).length;
+    if (strong > 0 && !prefersReducedMotion()) {
+      launchConfetti();
+    }
+    showToast(
+      strong > 0
+        ? `Matched your CV against ${total} UK roles — ${strong} strong matches!`
+        : `CV scanned (${state.skillsList.length} skills) & roles re-ranked!`,
+      'success',
+      { withLogo: true }
+    );
+  } catch (err) {
+    showToast(err.message || 'Could not parse CV file — try PDF, DOCX, or TXT');
+  } finally {
+    setJobsLoadingBar(false);
+    const quickInp = $('quickCvFileInput');
+    if (quickInp) quickInp.value = '';
+  }
+}
+
+function initGlobalCvDrop() {
+  const overlay = $('globalCvDropOverlay');
+  if (!overlay) return;
+  let dragDepth = 0;
+
+  const isFileDrag = (e) => {
+    const types = Array.from(e.dataTransfer?.types || []);
+    return types.includes('Files');
+  };
+
+  window.addEventListener('dragenter', (e) => {
+    if (!isFileDrag(e)) return;
+    if (e.target?.closest?.('#cvDropzone')) return;
+    e.preventDefault();
+    dragDepth += 1;
+    overlay.classList.remove('hidden');
+  });
+
+  window.addEventListener('dragover', (e) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+  });
+
+  window.addEventListener('dragleave', (e) => {
+    if (!isFileDrag(e)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) overlay.classList.add('hidden');
+  });
+
+  window.addEventListener('drop', (e) => {
+    if (!isFileDrag(e)) return;
+    dragDepth = 0;
+    overlay.classList.add('hidden');
+    if (e.target?.closest?.('#cvDropzone')) return;
+    e.preventDefault();
+    const file = e.dataTransfer?.files?.[0];
+    if (file) handleQuickBrowseCvFile(file);
+  });
+
+  $('btnQuickDropCv')?.addEventListener('click', () => $('quickCvFileInput')?.click());
+  $('quickCvFileInput')?.addEventListener('change', (e) => {
+    const file = e.target?.files?.[0];
+    if (file) handleQuickBrowseCvFile(file);
+  });
+}
+
 function scheduleProfileAutosave() {
   $('autosaveStatus').textContent = isSignedIn() ? 'Syncing...' : 'Sign in to save to cloud';
   clearTimeout(state.autosaveTimer);
@@ -3929,6 +4432,12 @@ function wireEvents() {
   // Friendly navigation & UX shortcuts
   $('btnStudioBack')?.addEventListener('click', () => switchTab('discover'));
   $('btnStudioSetupCv')?.addEventListener('click', () => switchTab('profile'));
+  $('btnCopyInterviewPrep')?.addEventListener('click', async () => {
+    const text = formatInterviewPrepText(state.activeInterviewPrep);
+    if (!text) return;
+    await navigator.clipboard.writeText(text);
+    showToast('Interview prep pack copied', 'success');
+  });
   $('btnNudgeUploadCv')?.addEventListener('click', () => {
     switchTab('profile');
     setTimeout(() => $('cvDropzone')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
@@ -4156,6 +4665,7 @@ window.addEventListener('dreamjob:auth-changed', async (e) => {
   initSearchSuggestions();
   initSkillChipInput();
   initCvDropzone();
+  initGlobalCvDrop();
   initProfileAutoBind();
   wireEvents();
   requestAnimationFrame(updateTabIndicator);

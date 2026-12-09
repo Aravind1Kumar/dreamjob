@@ -78,11 +78,54 @@ html[data-theme="dark"] .blob { opacity: 0.18; }
 @keyframes blobDrift3 { from { transform: translate3d(0,0,0) scale(1); } to { transform: translate3d(40px,-45px,0) scale(1.1); } }
 
 .cursor-glow {
-  display: none; position: fixed; top: 0; left: 0; width: 260px; height: 260px; border-radius: 50%;
-  background: radial-gradient(circle, rgba(108, 115, 224, 0.14), rgba(233, 184, 90, 0.08) 45%, transparent 70%);
+  display: none; position: fixed; top: 0; left: 0; width: 270px; height: 270px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(108, 115, 224, 0.16), rgba(233, 184, 90, 0.1) 46%, transparent 72%);
   pointer-events: none; z-index: 1; transform: translate3d(-999px, -999px, 0);
 }
 @media (pointer: fine) { .cursor-glow { display: block; } }
+
+.cursor-trail-layer {
+  position: fixed; inset: 0; pointer-events: none; z-index: 60; overflow: hidden;
+}
+.cursor-symbol {
+  position: fixed; left: 0; top: 0; pointer-events: none; user-select: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  will-change: transform, opacity;
+  animation: cursorSymbolFloat 780ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.cursor-symbol.is-pound {
+  font-family: 'Sora', 'Inter', sans-serif;
+  font-weight: 800; font-size: 14px; line-height: 1;
+  color: #C2820A;
+  text-shadow: 0 2px 8px rgba(233, 184, 90, 0.45);
+}
+.cursor-symbol.is-pound-mint {
+  color: #0F766E;
+  text-shadow: 0 2px 8px rgba(168, 216, 196, 0.55);
+}
+html[data-theme="dark"] .cursor-symbol.is-pound {
+  color: #F5CE7A;
+  text-shadow: 0 2px 10px rgba(233, 184, 90, 0.45);
+}
+html[data-theme="dark"] .cursor-symbol.is-pound-mint {
+  color: #A8D8C4;
+  text-shadow: 0 2px 10px rgba(168, 216, 196, 0.42);
+}
+@keyframes cursorSymbolFloat {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--sx, 0px), var(--sy, 0px), 0) translate(-50%, -50%) scale(0.55) rotate(var(--r0, 0deg));
+  }
+  18% {
+    opacity: 0.92;
+    transform: translate3d(calc(var(--sx, 0px) + var(--dx, 0px) * 0.25), calc(var(--sy, 0px) + var(--dy, -18px) * 0.25), 0) translate(-50%, -50%) scale(1.06) rotate(var(--r0, 0deg));
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(calc(var(--sx, 0px) + var(--dx, 0px)), calc(var(--sy, 0px) + var(--dy, -30px)), 0) translate(-50%, -50%) scale(0.62) rotate(var(--r1, 14deg));
+  }
+}
+@media (pointer: coarse) { .cursor-trail-layer { display: none; } }
 
 .confetti-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 90; }
 
@@ -1584,11 +1627,338 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   .structured-card { padding: 12px; }
 }
 
+/* ==========================================
+   ASTONISHING 4-UPGRADE SUITE STYLES
+   ========================================== */
+
+/* 1. GLOBAL DROP CV ANYWHERE OVERLAY & LIVE RE-RANK PULSE */
+.global-drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(20, 26, 51, 0.48);
+  backdrop-filter: blur(10px);
+  animation: toastIn 160ms ease;
+}
+.global-drop-overlay.hidden { display: none; }
+.global-drop-card {
+  width: min(520px, 100%);
+  padding: 36px 28px;
+  border-radius: 26px;
+  background: var(--surface-solid);
+  border: 2px dashed var(--indigo);
+  box-shadow: var(--shadow-lg), 0 0 0 8px rgba(108, 115, 224, 0.14);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.global-drop-icon {
+  width: 68px;
+  height: 68px;
+  border-radius: 20px;
+  display: grid;
+  place-items: center;
+  background: var(--indigo-soft);
+  margin-bottom: 4px;
+  animation: dropIconFloat 1.4s ease-in-out infinite alternate;
+}
+@keyframes dropIconFloat {
+  from { transform: translate3d(0, 3px, 0) rotate(-4deg); }
+  to { transform: translate3d(0, -5px, 0) rotate(4deg); }
+}
+.global-drop-card h3 { margin: 0; font-size: 1.25rem; color: var(--text); }
+.global-drop-card p { margin: 0; font-size: 0.9rem; max-width: 38ch; }
+
+.jobs-grid.is-rescoring .job-card {
+  animation: rescoreFlash 680ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+@keyframes rescoreFlash {
+  0% { opacity: 0.65; transform: translate3d(0, 8px, 0) scale(0.985); border-color: rgba(233, 184, 90, 0.85); }
+  50% { box-shadow: 0 0 0 3px rgba(233, 184, 90, 0.25), var(--shadow); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+/* 2. UK VISA & NEW-ENTRANT ELIGIBILITY CHECKER */
+.visa-checker-card {
+  margin-top: 12px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.vc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.vc-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.vc-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+}
+.vc-toggle input {
+  accent-color: var(--indigo);
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+.vc-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.vc-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: var(--surface-solid);
+  border: 1px solid var(--border);
+}
+.vc-row-main { min-width: 0; flex: 1; }
+.vc-route-name {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text);
+  display: block;
+}
+.vc-route-note {
+  font-size: 0.76rem;
+  color: var(--muted);
+  line-height: 1.4;
+  margin-top: 2px;
+  display: block;
+}
+.vc-status {
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border-radius: 8px;
+}
+.vc-status.is-good { background: var(--mint-soft); color: var(--mint-text); }
+.vc-status.is-warn { background: var(--gold-soft); color: var(--gold-text); }
+.vc-status.is-no { background: rgba(225, 29, 72, 0.12); color: #be123c; }
+html[data-theme="dark"] .vc-status.is-no { color: #fda4af; }
+.vc-footnote {
+  font-size: 0.73rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+/* 3. INTERVIEW PREP PACK (APPLY STUDIO) */
+.interview-prep-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 10px;
+}
+.ip-block-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--muted);
+  margin: 0 0 6px;
+}
+.ip-points {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.84rem;
+  color: var(--text);
+  line-height: 1.45;
+}
+.ip-q-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ip-q-item {
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  padding: 10px 13px;
+}
+.ip-q-item summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.ip-q-item summary::-webkit-details-marker { display: none; }
+.ip-q-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--indigo);
+}
+.ip-q-chevron {
+  font-size: 0.72rem;
+  color: var(--muted);
+  transition: transform 180ms ease;
+}
+.ip-q-item[open] .ip-q-chevron { transform: rotate(180deg); }
+.ip-q-text {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.4;
+}
+.ip-star-guide {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 0.81rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.ip-star-guide strong { color: var(--text); }
+.ip-gap-tip {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--gold-soft);
+  color: var(--text);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+/* 4. UK CITY SALARY & LIVING-VIBE CARD (MAP VIEW) */
+.city-insight-card {
+  margin-bottom: 16px;
+  padding: 16px 18px;
+  border-radius: var(--radius);
+  background: var(--surface-solid);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow), var(--clay-inset);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  animation: cardEnter 240ms ease backwards;
+}
+.ci-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.ci-city-name {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.ci-vibe {
+  margin: 2px 0 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.ci-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 640px) {
+  .ci-metrics { grid-template-columns: 1fr; }
+}
+.ci-metric {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ci-metric-lbl {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.ci-metric-val {
+  font-family: 'Sora', 'Inter', sans-serif;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.ci-metric-sub {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.ci-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 0.79rem;
+  color: var(--muted);
+}
+.ci-companies {
+  color: var(--text);
+  font-weight: 600;
+}
+.ci-quick-cities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ci-city-btn {
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 5px 11px;
+  font: inherit;
+  font-size: 0.77rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--ease), border-color var(--ease), color var(--ease);
+}
+.ci-city-btn:hover {
+  background: var(--indigo);
+  border-color: var(--indigo);
+  color: #fff;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important; animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important; scroll-behavior: auto !important;
   }
-  .cat-hover-video, .cursor-glow, .hero-plane-flight, .flying-paper-plane, .plane-sparkle-trail, .jls-plane-carrier { display: none !important; }
+  .cat-hover-video, .cursor-glow, .cursor-trail-layer, .hero-plane-flight, .flying-paper-plane, .plane-sparkle-trail, .jls-plane-carrier { display: none !important; }
   .hero-word, .reveal-section, .logo-plane, .logo-sparkle { opacity: 1 !important; transform: none !important; animation: none !important; }
 }

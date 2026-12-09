@@ -634,6 +634,7 @@ export function createRequestHandler({ dbPath, linkFetcher = fetch } = {}) {
             },
             job,
             match: pkg.match,
+            interviewPrep: pkg.interviewPrep,
             aiStatus: pkg.aiStatus
           });
         }
@@ -657,6 +658,7 @@ export function createRequestHandler({ dbPath, linkFetcher = fetch } = {}) {
           },
           job,
           match: pkg.match,
+          interviewPrep: pkg.interviewPrep,
           aiStatus: pkg.aiStatus
         });
       }

@@ -32,6 +32,17 @@
   <canvas id="confettiCanvas" class="confetti-canvas hidden" aria-hidden="true"></canvas>
   <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 
+  <!-- GLOBAL DROP CV ANYWHERE OVERLAY -->
+  <div id="globalCvDropOverlay" class="global-drop-overlay hidden" role="dialog" aria-label="Drop CV to rank UK roles live">
+    <div class="global-drop-card">
+      <div class="global-drop-icon" aria-hidden="true">
+        <img src="/assets/paper-plane.svg" alt="" width="40" height="40" />
+      </div>
+      <h3>Drop your CV to rank every UK role live</h3>
+      <p class="muted">We'll extract your skills &amp; match scores instantly (PDF, DOCX, or TXT · stays private).</p>
+    </div>
+  </div>
+
   <header class="topbar">
     <a href="#discover" class="brand-lockup" id="brandHomeLink" aria-label="DreamJob — Browse Jobs">
       <span class="brand-mark-wrap" aria-hidden="true">
@@ -433,14 +444,16 @@
         </div>
       </div>
 
-      <!-- FRIENDLY CV MATCH NUDGE FOR NEW VISITORS -->
+      <!-- FRIENDLY CV MATCH NUDGE + INSTANT DROP/UPLOAD FOR NEW VISITORS -->
       <div id="cvNudgeBanner" class="cv-nudge-banner hidden">
         <div class="cv-nudge-copy">
-          <strong>Want personalized CV match scores?</strong>
-          <span class="muted small">Upload your CV once (takes 10 seconds) to rank UK roles by your exact skills and visa status.</span>
+          <strong>Drop your CV anywhere — watch all UK roles re-rank live</strong>
+          <span class="muted small">Drag a PDF/DOCX onto this page or pick a file to score every role against your exact skills instantly.</span>
         </div>
         <div class="actions-row">
-          <button type="button" class="btn primary small" id="btnNudgeUploadCv">Upload CV</button>
+          <input type="file" id="quickCvFileInput" accept=".pdf,.docx,.txt,.md,.rtf" hidden />
+          <button type="button" class="btn primary small" id="btnQuickDropCv">Choose CV File</button>
+          <button type="button" class="btn secondary small" id="btnNudgeUploadCv">Edit Profile</button>
           <button type="button" class="btn ghost small" id="btnDismissCvNudge" aria-label="Dismiss tip">✕</button>
         </div>
       </div>
@@ -590,6 +603,7 @@
             <h3 id="mapCityHeading">All UK &amp; Remote Roles</h3>
             <span class="pill" id="mapCityCount">0 roles</span>
           </div>
+          <div id="mapCityInsightCard" class="city-insight-card"></div>
           <div id="mapJobsList" class="jobs-grid map-jobs-grid"></div>
         </div>
       </div>
@@ -711,6 +725,17 @@
                 <button class="btn ghost small" id="btnCopyCoverLetter">Copy</button>
               </div>
               <textarea id="appCoverLetter" rows="9"></textarea>
+            </div>
+
+            <div class="card interview-prep-card" id="studioInterviewPrepCard">
+              <div class="card-title-row">
+                <div>
+                  <h3 style="margin:0;">Interview Prep Pack</h3>
+                  <span class="muted small" id="interviewPrepSubtitle">Tailored questions &amp; STAR prompts from your CV</span>
+                </div>
+                <button class="btn ghost small" id="btnCopyInterviewPrep" type="button">Copy Pack</button>
+              </div>
+              <div id="interviewPrepContent" class="interview-prep-body"></div>
             </div>
           </div>
 
@@ -1101,6 +1126,7 @@
         <h4>Visa &amp; Sponsorship Details</h4>
         <div class="badges" id="drawerBadges"></div>
         <p id="drawerVisaInfo" class="muted small"></p>
+        <div id="drawerVisaChecker" class="visa-checker-card"></div>
       </div>
 
       <div class="drawer-section">

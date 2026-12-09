@@ -281,13 +281,159 @@ Return valid JSON only with keys: tailored_summary, cover_letter, why_company.`;
   }
 }
 
+function buildInterviewPrepPack(profile, job, match) {
+  const company = job.company || 'the employer';
+  const title = job.title || 'this role';
+  const category = job.role_category || 'General';
+  const matched = (match?.matchedSkills || []).slice(0, 5);
+  const missing = (match?.missingSkills || []).slice(0, 4);
+  const topProject = (profile.projects || [])[0];
+  const topExp = (profile.experience || [])[0];
+  const topEdu = (profile.education || [])[0];
+
+  const anchorStory = topProject?.name
+    ? `your "${topProject.name}" project${topProject.tech ? ` (${topProject.tech})` : ''}`
+    : topExp?.role
+    ? `your role as ${topExp.role} at ${topExp.company || 'your previous team'}`
+    : topEdu?.degree
+    ? `your ${topEdu.degree} coursework`
+    : 'a recent technical or analytical project from your CV';
+
+  const anchorBullet = topProject?.bullets?.[0] || topExp?.bullets?.[0] || '';
+
+  const categoryQuestions = {
+    'Software Engineering': [
+      {
+        tag: 'Technical Deep Dive',
+        question: `Walk us through a system or feature you built using ${matched[0] || 'your main stack'}. What architectural trade-offs did you make and how did you test reliability?`,
+        starGuide: `Anchor on ${anchorStory}.${anchorBullet ? ` Highlight: "${anchorBullet}"` : ''} Explain the constraint, why you rejected alternatives, and the measurable outcome.`
+      },
+      {
+        tag: 'Debugging & Ownership',
+        question: `Tell us about a tricky production bug or performance bottleneck you diagnosed. How did you isolate the root cause?`,
+        starGuide: `Cover how you reproduced the issue, which metrics/logs confirmed the root cause, and what safeguard or test you added afterwards.`
+      }
+    ],
+    'Data / AI / ML': [
+      {
+        tag: 'Modelling & Evaluation',
+        question: `Describe an end-to-end data or ML pipeline you built${matched[0] ? ` with ${matched[0]}` : ''}. How did you handle messy data, leakage, or evaluation metrics?`,
+        starGuide: `Anchor on ${anchorStory}.${anchorBullet ? ` Highlight: "${anchorBullet}"` : ''} Connect model accuracy directly to a practical decision or business metric.`
+      },
+      {
+        tag: 'Analytical Trade-Offs',
+        question: `When would you pick a simpler interpretable baseline over a complex model for a ${company} problem?`,
+        starGuide: `Discuss latency, explainability for stakeholders, maintenance cost, and how you benchmark baselines first before adding complexity.`
+      }
+    ],
+    'Quant / FinTech': [
+      {
+        tag: 'Quantitative Problem Solving',
+        question: `Walk through a quantitative model, simulation, or low-latency pipeline you built${matched[0] ? ` using ${matched[0]}` : ''}. How did you validate edge cases?`,
+        starGuide: `Anchor on ${anchorStory}.${anchorBullet ? ` Highlight: "${anchorBullet}"` : ''} Emphasise mathematical rigour, variance/risk controls, and runtime efficiency.`
+      },
+      {
+        tag: 'Market & Systems Thinking',
+        question: `How do you test whether a promising backtest or signal is genuine rather than overfit noise?`,
+        starGuide: `Cover out-of-sample splits, transaction-cost/slippage assumptions, regime shifts, and sanity checks on feature leakage.`
+      }
+    ],
+    'Product Management': [
+      {
+        tag: 'Product Sense',
+        question: `Pick a product or workflow ${company} offers today. What user friction would you prioritise fixing first, and how would you measure success?`,
+        starGuide: `Define the target user segment, state one north-star metric + one guardrail metric, and explain the smallest experiment to validate demand.`
+      },
+      {
+        tag: 'Cross-Functional Execution',
+        question: `Tell us about a time you aligned stakeholders or engineers with conflicting priorities under a tight deadline.`,
+        starGuide: `Anchor on ${anchorStory}. Show how you used user evidence or data to resolve the trade-off cleanly.`
+      }
+    ],
+    'Cloud / Security': [
+      {
+        tag: 'Infrastructure & Resilience',
+        question: `How would you design a secure, resilient deployment pipeline${matched[0] ? ` involving ${matched[0]}` : ''} with least-privilege access and fast rollback?`,
+        starGuide: `Anchor on ${anchorStory}. Walk through secrets hygiene, automated checks, observability, and blast-radius isolation.`
+      },
+      {
+        tag: 'Incident Response',
+        question: `Describe a security risk or reliability failure you spotted early. How did you triage and remediate it?`,
+        starGuide: `Use STAR: detection signal, immediate containment, root-cause fix, and long-term prevention.`
+      }
+    ]
+  };
+
+  const defaultCategoryQs = [
+    {
+      tag: 'Role Competency',
+      question: `Tell us about a project that best demonstrates your readiness for ${title}${matched.length ? `—especially around ${matched.slice(0, 2).join(' and ')}` : ''}.`,
+      starGuide: `Anchor on ${anchorStory}.${anchorBullet ? ` Highlight: "${anchorBullet}"` : ''} Keep Situation/Task to 20% and spend 80% on your specific Actions and Results.`
+    },
+    {
+      tag: 'Problem Solving',
+      question: `Describe a time you had to learn an unfamiliar tool or domain quickly to deliver a result.`,
+      starGuide: `Show your structured learning approach, how you validated quality early, and the concrete output delivered.`
+    }
+  ];
+
+  const coreQuestions = categoryQuestions[category] || defaultCategoryQs;
+
+  const questions = [
+    ...coreQuestions,
+    {
+      tag: 'STAR Behavioural',
+      question: `Tell us about a time something didn't go to plan during ${topProject?.name ? `"${topProject.name}"` : 'a team project'}. What did you change?`,
+      starGuide: `Be candid about the setback, focus on your ownership and communication, and close with what you do differently now.`
+    },
+    {
+      tag: 'Employer Motivation',
+      question: `Why ${company}, and why this ${job.level || 'UK'} ${title} programme specifically?`,
+      starGuide: `Connect 1 recent ${company} initiative or product in ${category} to your strengths in ${matched.slice(0, 3).join(', ') || 'analytical and technical execution'}, plus why the ${job.location || 'UK'} team excites you.`
+    }
+  ];
+
+  const talkingPoints = [
+    matched.length
+      ? `Lead with direct stack overlap: ${matched.join(', ')} appear directly in this ${title} spec.`
+      : `Highlight transferable fundamentals from ${anchorStory} and show rapid ramp-up speed.`,
+    `Tie ${anchorStory} to ${company}'s ${category} priorities using one concrete metric or user outcome.`,
+    job.visa_signal === 'Likely Sponsors' || job.visa_signal === 'Visa Friendly / Student OK'
+      ? `Visa confidence: ${company} shows a positive UK sponsorship signal—keep work-auth answers brief, clear, and focused on role impact.`
+      : `Clarify work-authorisation early if asked (Student / Graduate Route / Skilled Worker pathway) while keeping focus on your long-term value.`
+  ];
+
+  const questionsToAsk = [
+    `What does a great first 90 days look like for someone joining the ${title} team at ${company}?`,
+    `Which technical or business challenge is the ${job.location || 'UK'} team most excited to solve over the next year?`,
+    job.level === 'Internship' || job.level === 'Industrial Placement'
+      ? `How are interns mentored and evaluated for return graduate offers at ${company}?`
+      : `How do graduates or new joiners grow their ownership and progress into senior roles here?`
+  ];
+
+  const gapBridge = missing.length
+    ? `This role mentions ${missing.join(', ')} which aren't listed on your CV yet. Prepare a 20-second bridge linking adjacent tools you know to how quickly you'd ramp up on ${missing[0]}.`
+    : 'Strong keyword alignment — focus your prep time on concise STAR stories with measurable outcomes.';
+
+  return {
+    company,
+    title,
+    category,
+    talkingPoints,
+    questions,
+    questionsToAsk,
+    gapBridge
+  };
+}
+
 /**
- * Generate full tailored application package (CV HTML, cover letter, screening answers).
+ * Generate full tailored application package (CV HTML, cover letter, screening answers, interview prep).
  */
 export async function buildApplicationPackage(profile, job, settings = {}, useAi = true) {
   const match = scoreJob(job, profile);
   let coverLetter = buildDeterministicCoverLetter(profile, job, match);
   const screeningAnswers = buildScreeningAnswers(profile, job, match);
+  const interviewPrep = buildInterviewPrepPack(profile, job, match);
   let tailoredSummary = profile.summary || '';
   let aiStatus = 'Template engine (add optional AI key in Settings for custom LLM prose)';
 
@@ -309,6 +455,7 @@ export async function buildApplicationPackage(profile, job, settings = {}, useAi
     cvHtml,
     coverLetter,
     screeningAnswers,
+    interviewPrep,
     aiStatus
   };
 }
