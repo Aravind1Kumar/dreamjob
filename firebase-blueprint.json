@@ -1,0 +1,327 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private candidate CV profile, work authorization, and skills owned by a single verified user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the profile owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Candidate full name.",
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Candidate contact email.",
+          "maxLength": 160
+        },
+        "phone": {
+          "type": "string",
+          "description": "Candidate phone number.",
+          "maxLength": 40
+        },
+        "location": {
+          "type": "string",
+          "description": "Candidate city and country.",
+          "maxLength": 120
+        },
+        "linkedin": {
+          "type": "string",
+          "description": "LinkedIn profile URL.",
+          "maxLength": 300
+        },
+        "github": {
+          "type": "string",
+          "description": "GitHub or portfolio URL.",
+          "maxLength": 300
+        },
+        "headline": {
+          "type": "string",
+          "description": "Short professional headline.",
+          "maxLength": 240
+        },
+        "summary": {
+          "type": "string",
+          "description": "Short career summary.",
+          "maxLength": 1500
+        },
+        "visaStatus": {
+          "type": "string",
+          "description": "Candidate visa and sponsorship status.",
+          "maxLength": 120
+        },
+        "expectedGraduation": {
+          "type": "string",
+          "description": "Expected graduation month and year.",
+          "maxLength": 60
+        },
+        "requireSponsorshipUk": {
+          "type": "string",
+          "description": "Pre-filled screening answer for UK sponsorship question.",
+          "maxLength": 400
+        },
+        "rightToWorkUk": {
+          "type": "string",
+          "description": "Pre-filled screening answer for UK right to work question.",
+          "maxLength": 400
+        },
+        "skills": {
+          "type": "array",
+          "description": "Bounded list of core candidate skills (max 60)."
+        },
+        "education": {
+          "type": "array",
+          "description": "Structured education entries (max 15)."
+        },
+        "experience": {
+          "type": "array",
+          "description": "Structured work experience entries (max 20)."
+        },
+        "projects": {
+          "type": "array",
+          "description": "Structured project entries (max 20)."
+        },
+        "rawCv": {
+          "type": "string",
+          "description": "Extracted plain text from the uploaded CV.",
+          "maxLength": 40000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "fullName",
+        "email",
+        "visaStatus",
+        "skills",
+        "education",
+        "experience",
+        "projects",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserApplication": {
+      "title": "UserApplication",
+      "description": "A tracked job application, cover letter, and screening answers belonging to a verified user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the application owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "jobId": {
+          "type": "string",
+          "description": "Identifier of the tracked job role.",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "title": {
+          "type": "string",
+          "description": "Job title snapshot.",
+          "maxLength": 200
+        },
+        "company": {
+          "type": "string",
+          "description": "Company name snapshot.",
+          "maxLength": 140
+        },
+        "location": {
+          "type": "string",
+          "description": "Job location snapshot.",
+          "maxLength": 140
+        },
+        "applyUrl": {
+          "type": "string",
+          "description": "External application portal URL.",
+          "maxLength": 600
+        },
+        "visaSignal": {
+          "type": "string",
+          "description": "Visa sponsorship signal label.",
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "description": "Job discipline category.",
+          "maxLength": 80
+        },
+        "workMode": {
+          "type": "string",
+          "description": "Remote, Hybrid, or On-site.",
+          "maxLength": 40
+        },
+        "salary": {
+          "type": "string",
+          "description": "Salary label if available.",
+          "maxLength": 80
+        },
+        "status": {
+          "type": "string",
+          "description": "Current pipeline stage of the application.",
+          "enum": [
+            "Saved",
+            "Ready to Apply",
+            "Applied",
+            "Assessment / OA",
+            "Interview",
+            "Offer",
+            "Rejected"
+          ]
+        },
+        "deadline": {
+          "type": "string",
+          "description": "Optional YYYY-MM-DD deadline string.",
+          "maxLength": 32
+        },
+        "notes": {
+          "type": "string",
+          "description": "Private candidate notes.",
+          "maxLength": 2000
+        },
+        "coverLetter": {
+          "type": "string",
+          "description": "Tailored cover letter text.",
+          "maxLength": 8000
+        },
+        "appliedAt": {
+          "type": "string",
+          "description": "ISO timestamp when marked applied.",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "jobId",
+        "title",
+        "company",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserCustomJob": {
+      "title": "UserCustomJob",
+      "description": "A custom external job link added privately by a verified user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Custom job title.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "company": {
+          "type": "string",
+          "description": "Company name.",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "location": {
+          "type": "string",
+          "description": "Job location.",
+          "maxLength": 140
+        },
+        "applyUrl": {
+          "type": "string",
+          "description": "Application link URL.",
+          "maxLength": 600
+        },
+        "closingDate": {
+          "type": "string",
+          "description": "Optional closing date.",
+          "maxLength": 32
+        },
+        "salary": {
+          "type": "string",
+          "description": "Optional salary string.",
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "description": "Role description text.",
+          "maxLength": 12000
+        },
+        "tags": {
+          "type": "array",
+          "description": "Bounded list of skill/role tags (max 25)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "company",
+        "tags",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private candidate profile and CV document strictly scoped to the authenticated owner UID."
+    },
+    "/users/{userId}/applications/{appId}": {
+      "schema": {
+        "$ref": "#/entities/UserApplication"
+      },
+      "description": "Private job application tracker entries belonging to the parent user."
+    },
+    "/users/{userId}/customJobs/{jobId}": {
+      "schema": {
+        "$ref": "#/entities/UserCustomJob"
+      },
+      "description": "Private custom job links added by the parent user."
+    }
+  }
+}

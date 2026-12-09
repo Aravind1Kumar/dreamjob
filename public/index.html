@@ -114,14 +114,34 @@
         </div>
       </div>
 
-      <button type="button" class="theme-toggle" id="themeToggle" title="Toggle light/dark theme" aria-label="Toggle theme">
-        <svg id="themeIconSun" class="hidden" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
-        </svg>
-        <svg id="themeIconMoon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
-        </svg>
-      </button>
+      <div class="header-utility">
+        <div id="authControl" class="auth-control">
+          <button type="button" class="auth-btn" id="btnGoogleSignIn" title="Sign in with Google to sync your CV & applications privately">
+            <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47a5.54 5.54 0 0 1-2.4 3.63v3.02h3.88c2.27-2.09 3.54-5.17 3.54-8.89z"/>
+              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.94-2.91l-3.88-3.02c-1.08.72-2.45 1.16-4.06 1.16-3.13 0-5.78-2.11-6.73-4.96H1.26v3.12A12 12 0 0 0 12 24z"/>
+              <path fill="#FBBC05" d="M5.27 14.27A7.22 7.22 0 0 1 4.89 12c0-.79.14-1.56.38-2.27V6.61H1.26A12 12 0 0 0 0 12c0 1.94.46 3.77 1.26 5.39l4.01-3.12z"/>
+              <path fill="#EA4335" d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.26 6.61l4.01 3.12c.95-2.85 3.6-4.96 6.73-4.96z"/>
+            </svg>
+            <span class="auth-btn-label">Sign in</span>
+          </button>
+
+          <div id="authUserBox" class="auth-user-pill hidden">
+            <img id="authUserAvatar" class="auth-avatar" src="" alt="" referrerpolicy="no-referrer" />
+            <span id="authUserName" class="auth-user-name">Account</span>
+            <button type="button" class="auth-signout-btn" id="btnSignOut" title="Sign out">Sign out</button>
+          </div>
+        </div>
+
+        <button type="button" class="theme-toggle" id="themeToggle" title="Toggle light/dark theme" aria-label="Toggle theme">
+          <svg id="themeIconSun" class="hidden" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+          </svg>
+          <svg id="themeIconMoon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+        </button>
+      </div>
     </div>
   </header>
 
@@ -615,6 +635,14 @@
         </div>
       </div>
 
+      <div id="trackerAuthBanner" class="auth-sync-banner hidden">
+        <div class="auth-sync-copy">
+          <strong>Private Cloud Tracker</strong>
+          <span class="muted small">Sign in free with Google to save applications, track deadlines, and sync across devices.</span>
+        </div>
+        <button type="button" class="btn primary small" data-google-signin>Sign in with Google</button>
+      </div>
+
       <!-- Clickable Coloured KPI Filter Cards -->
       <div class="kpi-row" id="trackerKpis"></div>
 
@@ -640,7 +668,7 @@
               <option value="Offer">Offer</option>
               <option value="Rejected">Rejected</option>
             </select>
-            <a class="btn secondary small" href="/api/applications/export.csv">Export CSV</a>
+            <button type="button" class="btn secondary small" id="btnExportCsv">Export CSV</button>
           </div>
         </div>
 
@@ -715,6 +743,14 @@
               <h2 style="margin:0 0 4px;">Your Tailoring Foundation</h2>
               <p class="muted small">Upload your CV, manage core skill chips, and review your live ATS preview in real time.</p>
             </div>
+          </div>
+
+          <div id="profileAuthBanner" class="auth-sync-banner hidden">
+            <div class="auth-sync-copy">
+              <strong>Keep your CV 100% private</strong>
+              <span class="muted small">Sign in with Google to save your CV, skills, and visa settings securely to your own cloud account.</span>
+            </div>
+            <button type="button" class="btn primary small" data-google-signin>Sign in with Google</button>
           </div>
 
           <!-- SECTION 1: BASICS + CV UPLOAD -->
@@ -805,8 +841,8 @@
               <div class="field"><label>Portal Answer: "Right to work / notice"</label><input id="pAuthRight" type="text" /></div>
             </div>
 
-            <details class="advanced-box" style="margin-top:12px;">
-              <summary>Advanced: Company Job Boards &amp; Optional API Keys</summary>
+            <details id="adminAdvancedBox" class="advanced-box hidden" style="margin-top:12px;">
+              <summary>Admin: Company Job Boards &amp; Optional API Keys</summary>
               <div style="margin-top:14px;">
                 <h4>Company ATS Boards</h4>
                 <div class="board-add-row">
@@ -878,7 +914,10 @@
         <span class="wordmark footer-wm"><span class="wm-dream">Dream</span><span class="wm-job">Job</span></span>
         <span class="muted small">· Your UK career, within reach.</span>
       </div>
-      <span class="muted small">Live 2027 UK Graduate, Sponsored &amp; Internship Radar</span>
+      <div class="footer-links">
+        <span class="muted small">Live 2027 UK Graduate, Sponsored &amp; Internship Radar</span>
+        <button type="button" class="link-btn" id="btnOpenPrivacyModal">Privacy &amp; Data</button>
+      </div>
     </div>
   </footer>
 
@@ -1032,6 +1071,28 @@
     </div>
   </div>
 
-  <script src="/app.js"></script>
+  <!-- MODAL: PRIVACY & DATA -->
+  <div id="privacyModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="privacyModalTitle">
+    <div class="modal-content card">
+      <div class="card-title-row">
+        <h3 id="privacyModalTitle" style="margin:0;">Privacy &amp; Your CV Data</h3>
+        <button class="btn ghost small" id="btnClosePrivacyModal" aria-label="Close privacy dialog">✕</button>
+      </div>
+      <p class="muted small" style="margin-bottom:10px;">
+        DreamJob uses free Google Sign-In and Firebase Firestore to isolate every user's account securely.
+      </p>
+      <ul class="privacy-list">
+        <li><strong>Private by default:</strong> Your CV details, skills, visa status, custom jobs, and tracked applications are stored strictly under your own Google user ID and cannot be read by other visitors.</li>
+        <li><strong>Stateless CV tailoring:</strong> When you generate a tailored CV or cover letter, DreamJob builds it on the fly for your session without writing your personal data to any shared database.</li>
+        <li><strong>Public job listings:</strong> Job postings are aggregated from public employer career boards and always link straight to the official application portal.</li>
+      </ul>
+      <div class="actions-row right" style="margin-top:14px;">
+        <button type="button" class="btn primary small" id="btnDismissPrivacyModal">Got it</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/firebaseClient.js"></script>
+  <script defer src="/app.js"></script>
 </body>
 </html>

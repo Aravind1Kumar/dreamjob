@@ -1,0 +1,319 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny all paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==========================================
+    // GLOBAL PRIMITIVES
+    // ==========================================
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser()
+        && (
+          request.auth.token.email == 'arvindarigela1@gmail.com'
+          || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        );
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidStringList(listVal, maxItems) {
+      return listVal is list
+        && listVal.size() <= maxItems
+        && (listVal.size() == 0 || listVal[0] is string);
+    }
+
+    function isValidMapList(listVal, maxItems) {
+      return listVal is list
+        && listVal.size() <= maxItems
+        && (listVal.size() == 0 || listVal[0] is map);
+    }
+
+    // ==========================================
+    // VALIDATION BLUEPRINTS (ANTI-UPDATE-GAP)
+    // ==========================================
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'fullName', 'email', 'visaStatus',
+          'skills', 'education', 'experience', 'projects',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'fullName', 'email', 'phone', 'location',
+          'linkedin', 'github', 'headline', 'summary',
+          'visaStatus', 'expectedGraduation', 'requireSponsorshipUk', 'rightToWorkUk',
+          'skills', 'education', 'experience', 'projects', 'rawCv',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.fullName is string && data.fullName.size() <= 120
+        && data.email is string && data.email.size() <= 160
+        && isValidOptionalString(data, 'phone', 40)
+        && isValidOptionalString(data, 'location', 120)
+        && isValidOptionalString(data, 'linkedin', 300)
+        && isValidOptionalString(data, 'github', 300)
+        && isValidOptionalString(data, 'headline', 240)
+        && isValidOptionalString(data, 'summary', 1500)
+        && data.visaStatus is string && data.visaStatus.size() <= 120
+        && isValidOptionalString(data, 'expectedGraduation', 60)
+        && isValidOptionalString(data, 'requireSponsorshipUk', 400)
+        && isValidOptionalString(data, 'rightToWorkUk', 400)
+        && isValidStringList(data.skills, 60)
+        && isValidMapList(data.education, 15)
+        && isValidMapList(data.experience, 20)
+        && isValidMapList(data.projects, 20)
+        && isValidOptionalString(data, 'rawCv', 40000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidApplicationStatus(status) {
+      return status in [
+        'Saved',
+        'Ready to Apply',
+        'Applied',
+        'Assessment / OA',
+        'Interview',
+        'Offer',
+        'Rejected'
+      ];
+    }
+
+    function isValidUserApplication(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'jobId', 'title', 'company', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'jobId', 'title', 'company', 'location',
+          'applyUrl', 'visaSignal', 'category', 'workMode', 'salary',
+          'status', 'deadline', 'notes', 'coverLetter', 'appliedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.jobId is string && data.jobId.size() >= 1 && data.jobId.size() <= 160
+        && data.title is string && data.title.size() <= 200
+        && data.company is string && data.company.size() <= 140
+        && isValidOptionalString(data, 'location', 140)
+        && isValidOptionalString(data, 'applyUrl', 600)
+        && isValidOptionalString(data, 'visaSignal', 80)
+        && isValidOptionalString(data, 'category', 80)
+        && isValidOptionalString(data, 'workMode', 40)
+        && isValidOptionalString(data, 'salary', 80)
+        && data.status is string && isValidApplicationStatus(data.status)
+        && isValidOptionalString(data, 'deadline', 32)
+        && isValidOptionalString(data, 'notes', 2000)
+        && isValidOptionalString(data, 'coverLetter', 8000)
+        && isValidOptionalString(data, 'appliedAt', 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserCustomJob(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'company', 'tags', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'company', 'location', 'applyUrl',
+          'closingDate', 'salary', 'description', 'tags',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.company is string && data.company.size() >= 1 && data.company.size() <= 140
+        && isValidOptionalString(data, 'location', 140)
+        && isValidOptionalString(data, 'applyUrl', 600)
+        && isValidOptionalString(data, 'closingDate', 32)
+        && isValidOptionalString(data, 'salary', 80)
+        && isValidOptionalString(data, 'description', 12000)
+        && isValidStringList(data.tags, 25)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ==========================================
+    // ADMIN REGISTRY (READ-ONLY TO ADMINS)
+    // ==========================================
+
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && isAdmin();
+      allow list, create, update, delete: if false;
+    }
+
+    // ==========================================
+    // USERS (STRICT PII ISOLATION)
+    // ==========================================
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'email', 'phone', 'location', 'linkedin', 'github',
+              'headline', 'summary', 'visaStatus', 'expectedGraduation',
+              'requireSponsorshipUk', 'rightToWorkUk',
+              'skills', 'education', 'experience', 'projects', 'rawCv', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+      // ------------------------------------------
+      // SUBCOLLECTION: USER APPLICATIONS
+      // ------------------------------------------
+      match /applications/{appId} {
+        allow get: if isValidId(userId)
+          && isValidId(appId)
+          && (isOwner(userId) || isAdmin())
+          && existing().ownerId == userId;
+
+        allow list: if (isOwner(userId) || isAdmin())
+          && resource.data.ownerId == userId;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(appId)
+          && isValidUserApplication(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(appId)
+          && isValidUserApplication(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().jobId == existing().jobId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && (
+            isAdmin()
+            || (
+              isOwner(userId)
+              && !(existing().status in ['Offer', 'Rejected'])
+              && (
+                // Action: Stage transition
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'status', 'appliedAt', 'updatedAt'
+                ])
+                // Action: Edit application package / notes / deadline
+                || incoming().diff(existing()).affectedKeys().hasOnly([
+                  'status', 'deadline', 'notes', 'coverLetter', 'appliedAt',
+                  'title', 'company', 'location', 'applyUrl', 'visaSignal',
+                  'category', 'workMode', 'salary', 'updatedAt'
+                ])
+              )
+            )
+          );
+
+        allow delete: if isValidId(userId)
+          && isValidId(appId)
+          && (isOwner(userId) || isAdmin())
+          && existing().ownerId == userId;
+      }
+
+      // ------------------------------------------
+      // SUBCOLLECTION: USER CUSTOM JOBS
+      // ------------------------------------------
+      match /customJobs/{jobId} {
+        allow get: if isValidId(userId)
+          && isValidId(jobId)
+          && (isOwner(userId) || isAdmin())
+          && existing().ownerId == userId;
+
+        allow list: if (isOwner(userId) || isAdmin())
+          && resource.data.ownerId == userId;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(jobId)
+          && isValidUserCustomJob(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(jobId)
+          && isValidUserCustomJob(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && (
+            isAdmin()
+            || (
+              isOwner(userId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'title', 'company', 'location', 'applyUrl',
+                'closingDate', 'salary', 'description', 'tags', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isValidId(userId)
+          && isValidId(jobId)
+          && (isOwner(userId) || isAdmin())
+          && existing().ownerId == userId;
+      }
+    }
+  }
+}

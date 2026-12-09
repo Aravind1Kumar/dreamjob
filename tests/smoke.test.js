@@ -517,3 +517,47 @@ Python, TypeScript, Go, Docker, Kubernetes, PostgreSQL, Redis, PyTorch
   assert.ok(parsed.projects.length >= 1);
   assert.ok(parsed.skills.includes('Python') && parsed.skills.includes('Kubernetes'));
 });
+
+test('Firebase web config, guest job isolation, and stateless CV tailoring work without mutating shared SQLite', async () => {
+  const cfgRes = await fetch(`${baseUrl}/firebase-applet-config.json`);
+  assert.equal(cfgRes.status, 200);
+  const cfg = await cfgRes.json();
+  assert.ok(cfg.projectId && cfg.apiKey && cfg.firestoreDatabaseId);
+
+  const guestJobsRes = await fetch(`${baseUrl}/api/jobs?guest=1&profileSkills=Python,Docker&section=all`);
+  assert.equal(guestJobsRes.status, 200);
+  const guestJobs = await guestJobsRes.json();
+  assert.ok(guestJobs.jobs.length >= 1);
+  assert.ok(guestJobs.jobs.every((j) => j.application_status === null));
+
+  const appsBefore = await (await fetch(`${baseUrl}/api/applications`)).json();
+  const statelessRes = await fetch(`${baseUrl}/api/applications/prepare`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      stateless: true,
+      use_ai: false,
+      profile: {
+        full_name: 'Private Cloud User',
+        email: 'private@example.ac.uk',
+        skills: ['Python', 'Kubernetes'],
+        visa_status: 'UK Graduate Route Visa'
+      },
+      job: {
+        id: 'custom:private_test_1',
+        title: 'Graduate Platform Engineer',
+        company: 'PrivateTestCo',
+        location: 'London, UK',
+        description: 'Python Kubernetes Skilled Worker visa sponsorship provided'
+      }
+    })
+  });
+  assert.equal(statelessRes.status, 200);
+  const statelessPkg = await statelessRes.json();
+  assert.ok(statelessPkg.application.tailored_cv_html.includes('Private Cloud User'));
+  assert.ok(statelessPkg.application.cover_letter.includes('PrivateTestCo'));
+
+  const appsAfter = await (await fetch(`${baseUrl}/api/applications`)).json();
+  assert.equal(appsAfter.length, appsBefore.length);
+});
+

@@ -3,13 +3,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { initDb, getProfile, updateProfile, getSettings, updateSettings } from './src/db.js';
-import { scoreJob, inferInternshipType, evaluateJobExpiration, parseDateToIso, getJobAgeDays } from './src/matcher.js';
+import { scoreJob, inferLevel, inferRoleCategory, inferWorkMode, inferCountry, inferInternshipType, detectVisaSignal, evaluateJobExpiration, parseDateToIso, getJobAgeDays } from './src/matcher.js';
 import { syncLiveSources, insertCustomJob, getSeedFallbackJobs, validateApplyUrl, revalidateJobLinks, deduplicateJobsInDb, dedupeJobList } from './src/sources.js';
 import { buildApplicationPackage } from './src/tailor.js';
 import { parseCvContent } from './src/cvParser.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
+const FIREBASE_CONFIG_PATH = path.join(__dirname, 'firebase-applet-config.json');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -62,6 +63,70 @@ function safeParse(str, fallback) {
   } catch {
     return fallback;
   }
+}
+
+function normalizeStatelessProfile(raw = {}) {
+  const workAuth = raw.work_auth && typeof raw.work_auth === 'object' ? raw.work_auth : {};
+  return {
+    full_name: String(raw.full_name ?? raw.fullName ?? '').slice(0, 120),
+    email: String(raw.email ?? '').slice(0, 160),
+    phone: String(raw.phone ?? '').slice(0, 40),
+    location: String(raw.location ?? 'London, UK').slice(0, 120),
+    linkedin: String(raw.linkedin ?? '').slice(0, 300),
+    github: String(raw.github ?? '').slice(0, 300),
+    portfolio: String(raw.portfolio ?? '').slice(0, 300),
+    headline: String(raw.headline ?? '').slice(0, 240),
+    summary: String(raw.summary ?? '').slice(0, 1500),
+    education: Array.isArray(raw.education) ? raw.education.slice(0, 15) : [],
+    experience: Array.isArray(raw.experience) ? raw.experience.slice(0, 20) : [],
+    projects: Array.isArray(raw.projects) ? raw.projects.slice(0, 20) : [],
+    skills: Array.isArray(raw.skills)
+      ? raw.skills.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 60)
+      : [],
+    visa_status: String(raw.visa_status ?? raw.visaStatus ?? 'Need Skilled Worker Visa Sponsorship').slice(0, 120),
+    expected_graduation: String(raw.expected_graduation ?? raw.expectedGraduation ?? workAuth.expected_graduation ?? '').slice(0, 60),
+    work_auth: {
+      require_sponsorship_uk: String(workAuth.require_sponsorship_uk ?? raw.requireSponsorshipUk ?? '').slice(0, 400),
+      right_to_work_uk: String(workAuth.right_to_work_uk ?? raw.rightToWorkUk ?? '').slice(0, 400),
+      expected_graduation: String(raw.expected_graduation ?? raw.expectedGraduation ?? workAuth.expected_graduation ?? '').slice(0, 60)
+    },
+    preferences: raw.preferences && typeof raw.preferences === 'object' ? raw.preferences : {}
+  };
+}
+
+function hydrateStatelessJob(raw = {}) {
+  const title = String(raw.title || '').slice(0, 200);
+  const company = String(raw.company || '').slice(0, 140);
+  const location = String(raw.location || 'London, UK').slice(0, 140);
+  const description = String(raw.description || '').slice(0, 12000);
+  const tags = Array.isArray(raw.tags)
+    ? raw.tags.map((t) => String(t || '').trim()).filter(Boolean).slice(0, 25)
+    : [];
+  const level = raw.level || inferLevel(title, description);
+  const visaInfo = raw.visa_signal
+    ? { visa_signal: raw.visa_signal, visa_notes: raw.visa_notes || '' }
+    : detectVisaSignal({ company, description, level });
+  return {
+    id: String(raw.id || `custom:${Date.now()}`).slice(0, 160),
+    source: raw.source || 'custom',
+    title,
+    company,
+    location,
+    country: raw.country || inferCountry(location),
+    work_mode: raw.work_mode || inferWorkMode(location, title, description),
+    role_category: raw.role_category || inferRoleCategory(title, tags, description),
+    level,
+    internship_type: inferInternshipType(title, description, level),
+    visa_signal: visaInfo.visa_signal,
+    visa_notes: visaInfo.visa_notes,
+    salary: String(raw.salary || '').slice(0, 80),
+    apply_url: String(raw.apply_url || raw.applyUrl || '').slice(0, 600),
+    description,
+    tags,
+    posted_at: parseDateToIso(raw.posted_at) || new Date().toISOString().slice(0, 10),
+    closing_date: String(raw.closing_date || raw.closingDate || '').slice(0, 32),
+    is_custom: 1
+  };
 }
 
 const UK_HERO_LOC_RE = /\b(united kingdom|uk|england|scotland|wales|northern ireland|london|manchester|birmingham|edinburgh|glasgow|bristol|cambridge|oxford|leeds|brighton|belfast|sheffield|nottingham|newcastle|liverpool|cardiff|southampton|reading|guildford|bath|york|coventry|leicester|exeter|warwick|aberdeen|dundee|swansea|milton keynes)\b/i;
@@ -182,10 +247,24 @@ export function createRequestHandler({ dbPath, linkFetcher = fetch } = {}) {
     return { urlObj, pathname };
   };
 
+  const lastSyncByIp = new Map();
+
   const handleRequest = async (req, res) => {
     const { urlObj, pathname } = resolveRequestUrl(req);
 
     try {
+      // --- Firebase Public Web Config ---
+      if ((pathname === '/firebase-applet-config.json' || pathname === '/api/firebase-applet-config.json') && req.method === 'GET') {
+        if (!fs.existsSync(FIREBASE_CONFIG_PATH)) {
+          return sendJson(res, 404, { error: 'Firebase config not provisioned' });
+        }
+        res.writeHead(200, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'public, max-age=60'
+        });
+        return fs.createReadStream(FIREBASE_CONFIG_PATH).pipe(res);
+      }
+
       // --- API Routes ---
       if (pathname === '/api/health' && req.method === 'GET') {
         const counts = {
@@ -298,6 +377,14 @@ export function createRequestHandler({ dbPath, linkFetcher = fetch } = {}) {
       }
 
       if (pathname === '/api/jobs/sync' && req.method === 'POST') {
+        const clientIp = String(req.headers?.['x-forwarded-for'] || req.socket?.remoteAddress || 'local').split(',')[0].trim();
+        const now = Date.now();
+        const lastTs = lastSyncByIp.get(clientIp) || 0;
+        if (process.env.NODE_ENV !== 'test' && now - lastTs < 15000) {
+          const waitSec = Math.ceil((15000 - (now - lastTs)) / 1000);
+          return sendJson(res, 429, { error: `Live sync recently ran. Please wait ${waitSec}s before syncing again.` });
+        }
+        lastSyncByIp.set(clientIp, now);
         const body = await readBody(req);
         const settings = getSettings(db);
         const result = await syncLiveSources(db, settings, body);
@@ -352,10 +439,28 @@ export function createRequestHandler({ dbPath, linkFetcher = fetch } = {}) {
         const workMode = (urlObj.searchParams.get('workMode') || '').trim();
         const exclude = (urlObj.searchParams.get('exclude') || '').trim();
         const minScore = Number(urlObj.searchParams.get('minScore') || 0);
+        const guestMode = urlObj.searchParams.get('guest') === '1' || urlObj.searchParams.get('guest') === 'true';
+        const profileSkillsRaw = (urlObj.searchParams.get('profileSkills') || '').trim();
+        const profileVisaRaw = (urlObj.searchParams.get('profileVisa') || '').trim();
 
-        const profile = getProfile(db);
+        const useStatelessProfile = guestMode || Boolean(profileSkillsRaw) || Boolean(profileVisaRaw);
+        const profile = useStatelessProfile
+          ? {
+              skills: profileSkillsRaw
+                ? profileSkillsRaw.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 60)
+                : [],
+              visa_status: profileVisaRaw || 'Need Skilled Worker Visa Sponsorship',
+              preferences: {
+                preferred_locations: ['London', 'UK', 'Remote'],
+                excluded_keywords: []
+              }
+            }
+          : getProfile(db);
+
         const rows = db.prepare('SELECT * FROM jobs ORDER BY fetched_at DESC').all().map(hydrateJobRow);
-        const appRows = db.prepare('SELECT job_id, status FROM applications').all();
+        const appRows = useStatelessProfile
+          ? []
+          : db.prepare('SELECT job_id, status FROM applications').all();
         const appStatusMap = new Map(appRows.map((a) => [a.job_id, a.status]));
         const markExpiredStmt = db.prepare('UPDATE jobs SET is_expired = 1, expiration_reason = ? WHERE id = ?');
 
@@ -503,13 +608,35 @@ export function createRequestHandler({ dbPath, linkFetcher = fetch } = {}) {
 
       if (pathname === '/api/applications/prepare' && req.method === 'POST') {
         const body = await readBody(req);
-        const jobRow = db.prepare('SELECT * FROM jobs WHERE id = ?').get(body.job_id);
-        if (!jobRow) return sendJson(res, 404, { error: 'Job not found' });
+        const jobRow = body.job_id ? db.prepare('SELECT * FROM jobs WHERE id = ?').get(body.job_id) : null;
+        const job = jobRow
+          ? hydrateJobRow(jobRow)
+          : (body.job && typeof body.job === 'object' ? hydrateStatelessJob(body.job) : null);
+        if (!job) return sendJson(res, 404, { error: 'Job not found' });
 
-        const job = hydrateJobRow(jobRow);
-        const profile = getProfile(db);
+        const profile = body.profile && typeof body.profile === 'object'
+          ? normalizeStatelessProfile(body.profile)
+          : getProfile(db);
         const settings = getSettings(db);
         const pkg = await buildApplicationPackage(profile, job, settings, body.use_ai !== false);
+
+        if (body.stateless === true) {
+          return sendJson(res, 200, {
+            application: {
+              job_id: job.id,
+              status: body.status || 'Ready to Apply',
+              tailored_cv_html: pkg.cvHtml,
+              cover_letter: pkg.coverLetter,
+              screening_answers: pkg.screeningAnswers,
+              notes: body.notes || '',
+              deadline: body.deadline || '',
+              applied_at: body.applied_at || ''
+            },
+            job,
+            match: pkg.match,
+            aiStatus: pkg.aiStatus
+          });
+        }
 
         db.prepare(`
           INSERT INTO applications (job_id, status, tailored_cv_html, cover_letter, screening_answers_json, updated_at)

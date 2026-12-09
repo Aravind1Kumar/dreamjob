@@ -6,6 +6,7 @@ const state = {
   mapCity: '',
   visaStage: 'student',
   jobs: [],
+  customJobs: [],
   applications: [],
   profile: null,
   skillsList: [],
@@ -31,8 +32,155 @@ const state = {
   sortBy: 'match',
   quickFilters: new Set(),
   rawCv: '',
-  lastJobsData: null
+  lastJobsData: null,
+  user: null,
+  isAdmin: false,
+  authReady: false
 };
+
+function getFb() {
+  return window.DreamJobFirebase || null;
+}
+
+function isSignedIn() {
+  return Boolean(state.user);
+}
+
+function buildEmptyGuestProfile(user = null) {
+  return {
+    full_name: user?.displayName || '',
+    email: user?.email || '',
+    phone: '',
+    location: 'London, UK',
+    linkedin: '',
+    github: '',
+    portfolio: '',
+    headline: '',
+    summary: '',
+    visa_status: 'Need Skilled Worker Visa Sponsorship',
+    expected_graduation: '',
+    work_auth: {
+      require_sponsorship_uk: '',
+      right_to_work_uk: '',
+      expected_graduation: ''
+    },
+    skills: [],
+    education: [],
+    experience: [],
+    projects: [],
+    preferences: {
+      preferred_locations: ['London', 'UK', 'Remote'],
+      excluded_keywords: []
+    },
+    raw_cv: ''
+  };
+}
+
+function findJobById(jobId) {
+  return (
+    state.jobs.find((j) => j.id === jobId) ||
+    state.heroJobs.find((j) => j.id === jobId) ||
+    state.customJobs.find((j) => j.id === jobId) ||
+    state.applications.find((a) => a.job_id === jobId) ||
+    null
+  );
+}
+
+function handleCloudError(err, fallbackMsg = 'Could not save changes to cloud') {
+  console.error(err);
+  if (err?.firestoreCode === 'permission-denied') {
+    showToast('Finalized Offer/Rejected roles are locked. Delete and re-add if you need to change it.');
+    return;
+  }
+  showToast(err?.originalMessage || fallbackMsg);
+}
+
+function renderAuthUi() {
+  const user = state.user;
+  const signInBtn = $('btnGoogleSignIn');
+  const userBox = $('authUserBox');
+  const avatar = $('authUserAvatar');
+  const nameEl = $('authUserName');
+
+  if (signInBtn && userBox) {
+    signInBtn.classList.toggle('hidden', Boolean(user));
+    userBox.classList.toggle('hidden', !user);
+  }
+  if (user) {
+    const firstName = String(user.displayName || user.email || 'Account').split(/[\s@]/)[0];
+    if (nameEl) nameEl.textContent = firstName;
+    if (avatar) {
+      if (user.photoURL) {
+        avatar.src = user.photoURL;
+        avatar.classList.remove('hidden');
+      } else {
+        avatar.src = '/assets/logo-mark.svg';
+        avatar.classList.remove('hidden');
+      }
+      avatar.alt = firstName;
+    }
+  }
+
+  $('trackerAuthBanner')?.classList.toggle('hidden', Boolean(user));
+  $('profileAuthBanner')?.classList.toggle('hidden', Boolean(user));
+  $('adminAdvancedBox')?.classList.toggle('hidden', !state.isAdmin);
+
+  const autosave = $('autosaveStatus');
+  if (autosave && !user) {
+    autosave.textContent = 'Sign in to save to cloud';
+  }
+}
+
+async function triggerGoogleSignIn() {
+  const fb = getFb();
+  if (!fb) {
+    showToast('Cloud sign-in is still loading — please try again in a second.');
+    return false;
+  }
+  try {
+    const user = await fb.signInWithGoogle();
+    if (!user) return false;
+    state.user = user;
+    state.isAdmin = fb.isAdmin;
+    renderAuthUi();
+    showToast(`Signed in as ${user.displayName || user.email}`, 'success');
+    return true;
+  } catch (err) {
+    const code = err?.code || '';
+    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+      return false;
+    }
+    showToast(err?.message || 'Google Sign-In could not complete');
+    return false;
+  }
+}
+
+async function requireSignIn(actionLabel = 'save your progress') {
+  if (isSignedIn()) return true;
+  showToast(`Sign in with Google to ${actionLabel}`);
+  return triggerGoogleSignIn();
+}
+
+function exportApplicationsCsv() {
+  if (!state.applications.length) {
+    showToast('No tracked applications to export yet');
+    return;
+  }
+  const headers = ['Status', 'Company', 'Title', 'Location', 'Category', 'Visa Signal', 'Deadline', 'Applied At', 'Apply URL', 'Notes'];
+  const rows = state.applications.map((r) =>
+    [r.status, r.company, r.title, r.location, r.role_category, r.visa_signal, r.deadline, r.applied_at, r.apply_url, r.notes]
+      .map((v) => `"${String(v || '').replace(/"/g, '""')}"`)
+      .join(',')
+  );
+  const csv = [headers.join(','), ...rows].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'dreamjob-applications.csv';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 const VISA_STAGE_INFO = {
   student: {
@@ -1041,7 +1189,7 @@ function showConfirmApplyToast(job) {
 // ==========================================
 
 function buildJobFilterParams(sectionOverride = null) {
-  return new URLSearchParams({
+  const params = new URLSearchParams({
     section: sectionOverride || state.section,
     q: $('fQuery').value.trim(),
     category: $('fCategory').value,
@@ -1049,8 +1197,13 @@ function buildJobFilterParams(sectionOverride = null) {
     visaType: $('fVisa').value || 'Any',
     location: $('fLocation').value.trim() || state.mapCity,
     workMode: $('fWorkMode').value,
-    exclude: $('fExclude').value.trim()
+    exclude: $('fExclude').value.trim(),
+    guest: '1'
   });
+  const skills = Array.isArray(state.profile?.skills) ? state.profile.skills.slice(0, 40) : [];
+  if (skills.length) params.set('profileSkills', skills.join(','));
+  if (state.profile?.visa_status) params.set('profileVisa', state.profile.visa_status);
+  return params;
 }
 
 function updateSelectedCount() {
@@ -1225,19 +1378,24 @@ function bindJobCardEvents(root) {
   root.querySelectorAll('.btn-save-star').forEach((btn) => {
     btn.addEventListener('click', async (e) => {
       e.stopPropagation();
+      if (!(await requireSignIn('save roles to your private tracker'))) return;
       const jobId = btn.dataset.jobId;
       const existing = getAppForJob(jobId);
       btn.classList.remove('star-pop');
       void btn.offsetWidth;
       btn.classList.add('star-pop');
-      if (existing && existing.status === 'Saved') {
-        await api(`/api/applications/${encodeURIComponent(jobId)}`, { method: 'DELETE' });
-        await loadApplications();
-        await loadJobs(false);
-        showToast('Removed from saved');
-      } else {
-        spawnSparkleBurst(btn);
-        await setJobStatus(jobId, 'Saved', { toast: 'Saved to My Applications' });
+      try {
+        if (existing && existing.status === 'Saved') {
+          await getFb().deleteUserApplication(jobId);
+          await loadApplications();
+          await loadJobs(false);
+          showToast('Removed from saved');
+        } else {
+          spawnSparkleBurst(btn);
+          await setJobStatus(jobId, 'Saved', { toast: 'Saved to My Applications' });
+        }
+      } catch (err) {
+        handleCloudError(err, 'Could not update saved role');
       }
     });
   });
@@ -1659,6 +1817,46 @@ function renderJobsList(data) {
   if (state.activeDrawerJobId) refreshDrawerIfOpen();
 }
 
+function mergePrivateCustomJobs(data) {
+  if (!state.customJobs.length) return data;
+  const q = ($('fQuery')?.value || '').trim().toLowerCase();
+  const loc = ($('fLocation')?.value || state.mapCity || '').trim().toLowerCase();
+  const existingIds = new Set((data.jobs || []).map((j) => j.id));
+  const extra = state.customJobs
+    .filter((cj) => !existingIds.has(cj.id) && !isClientJobExpired(cj))
+    .filter((cj) => {
+      if (q) {
+        const hay = `${cj.title} ${cj.company} ${cj.description} ${(cj.tags || []).join(' ')}`.toLowerCase();
+        if (!q.split(/\s+/).every((t) => hay.includes(t))) return false;
+      }
+      if (loc && !`${cj.location} ${cj.work_mode}`.toLowerCase().includes(loc)) return false;
+      return true;
+    })
+    .map((cj) => {
+      const mySkills = Array.isArray(state.profile?.skills) ? state.profile.skills : [];
+      const hay = `${cj.title} ${cj.description} ${(cj.tags || []).join(' ')}`.toLowerCase();
+      const matchedSkills = mySkills.filter((s) => hay.includes(String(s).toLowerCase()));
+      const score = Math.min(96, 58 + matchedSkills.length * 6);
+      return {
+        ...cj,
+        match: {
+          score,
+          matchedSkills,
+          missingSkills: [],
+          reasons: ['Saved in your private custom jobs'],
+          warnings: []
+        }
+      };
+    });
+
+  if (!extra.length) return data;
+  return {
+    ...data,
+    jobs: [...extra, ...(data.jobs || [])],
+    total: (data.total || 0) + extra.length
+  };
+}
+
 async function loadJobs(withSkeleton = false) {
   const seq = ++state.loadSeq;
   const targetList = state.section === 'internships' ? $('summerInternshipsList') : $('jobsList');
@@ -1669,7 +1867,7 @@ async function loadJobs(withSkeleton = false) {
     const params = buildJobFilterParams();
     const data = await api(`/api/jobs?${params.toString()}`);
     if (seq !== state.loadSeq) return;
-    renderJobsList(data);
+    renderJobsList(mergePrivateCustomJobs(data));
   } catch (err) {
     if (seq !== state.loadSeq) return;
     console.error('Failed to load jobs:', err);
@@ -1958,21 +2156,26 @@ function refreshDrawerIfOpen() {
 // ==========================================
 
 async function setJobStatus(jobId, status, { toast = '', withLogo = false } = {}) {
+  if (!(await requireSignIn('track this application'))) return false;
   const existing = getAppForJob(jobId);
-  await api('/api/applications', {
-    method: 'POST',
-    body: JSON.stringify({
+  const job = findJobById(jobId) || existing || { id: jobId };
+  try {
+    await getFb().upsertUserApplication(job, {
       job_id: jobId,
       status,
-      deadline: existing?.deadline || '',
+      deadline: existing?.deadline || job?.closing_date || '',
       notes: existing?.notes || '',
       cover_letter: existing?.cover_letter || ''
-    })
-  });
-  await loadApplications();
-  updateDawnProgress();
-  if (toast) showToast(toast, 'success', { withLogo });
-  await loadJobs(false);
+    });
+    await loadApplications();
+    updateDawnProgress();
+    if (toast) showToast(toast, 'success', { withLogo });
+    await loadJobs(false);
+    return true;
+  } catch (err) {
+    handleCloudError(err, 'Could not update application status');
+    return false;
+  }
 }
 
 function updateDawnProgress() {
@@ -2067,12 +2270,24 @@ async function openStudio(jobId, regenerate = false) {
   $('studioEmpty').classList.add('hidden');
   $('studioWorkspace').classList.remove('hidden');
 
+  const localJob = findJobById(jobId);
+  const existing = getAppForJob(jobId);
   const pkg = await api('/api/applications/prepare', {
     method: 'POST',
-    body: JSON.stringify({ job_id: jobId, use_ai: regenerate })
+    body: JSON.stringify({
+      job_id: jobId,
+      job: localJob || undefined,
+      profile: state.profile || buildEmptyGuestProfile(state.user),
+      stateless: true,
+      status: existing?.status || 'Ready to Apply',
+      notes: existing?.notes || '',
+      deadline: existing?.deadline || '',
+      use_ai: regenerate
+    })
   });
 
   const preparedApp = pkg.application || {};
+  state.activeStudioJob = pkg.job;
   state.activeCvHtml = preparedApp.tailored_cv_html || '';
   $('studioJobTitle').textContent = pkg.job.title;
   $('studioJobMeta').textContent = `${pkg.job.company} · ${pkg.job.location} · ${pkg.job.work_mode} · Match ${pkg.match.score}%`;
@@ -2086,7 +2301,6 @@ async function openStudio(jobId, regenerate = false) {
     ? matchedSkills.map((k) => `<span class="badge visa-ok">✓ ${escapeHtml(k)}</span>`).join('')
     : '<span class="muted small">Matching profile skills highlighted in preview.</span>';
 
-  const existing = getAppForJob(jobId);
   $('appStatus').value = existing?.status || preparedApp.status || 'Ready to Apply';
   syncCustomSelect($('appStatus'));
   $('appDeadline').value = existing?.deadline || pkg.job.closing_date || '';
@@ -2095,28 +2309,30 @@ async function openStudio(jobId, regenerate = false) {
   $('cvPreviewFrame').srcdoc = state.activeCvHtml;
 
   renderScreeningAnswers($('screeningAnswersList'), preparedApp.screening_answers || []);
-  await loadApplications();
 }
 
 async function saveActiveApplication(overrideStatus = null) {
   if (!state.activeStudioJobId) return;
+  if (!(await requireSignIn('save your tailored application'))) return;
   const status = overrideStatus || $('appStatus').value;
   $('appStatus').value = status;
   syncCustomSelect($('appStatus'));
 
-  await api('/api/applications', {
-    method: 'POST',
-    body: JSON.stringify({
+  const job = state.activeStudioJob || findJobById(state.activeStudioJobId) || { id: state.activeStudioJobId };
+  try {
+    await getFb().upsertUserApplication(job, {
       job_id: state.activeStudioJobId,
       status,
       deadline: $('appDeadline').value,
       notes: $('appNotes').value.trim(),
       cover_letter: $('appCoverLetter').value
-    })
-  });
-  await loadApplications();
-  updateDawnProgress();
-  showToast(`Saved (${status})`, 'success');
+    });
+    await loadApplications();
+    updateDawnProgress();
+    showToast(`Saved (${status})`, 'success');
+  } catch (err) {
+    handleCloudError(err, 'Could not save application');
+  }
 }
 
 // ==========================================
@@ -2139,9 +2355,16 @@ async function startBatchApply() {
 async function loadQuickApplyItem() {
   const jobId = state.batchQueue[state.batchIndex];
   if (!jobId) return;
+  const localJob = findJobById(jobId);
   const pkg = await api('/api/applications/prepare', {
     method: 'POST',
-    body: JSON.stringify({ job_id: jobId, use_ai: false })
+    body: JSON.stringify({
+      job_id: jobId,
+      job: localJob || undefined,
+      profile: state.profile || buildEmptyGuestProfile(state.user),
+      stateless: true,
+      use_ai: false
+    })
   });
 
   const preparedApp = pkg.application || {};
@@ -2324,10 +2547,15 @@ function renderTrackerTable(filteredApps) {
 
   tbody.querySelectorAll('.btn-del-app').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      await api(`/api/applications/${btn.dataset.jobId}`, { method: 'DELETE' });
-      await loadApplications();
-      updateDawnProgress();
-      showToast('Removed from tracker');
+      if (!(await requireSignIn('remove applications'))) return;
+      try {
+        await getFb().deleteUserApplication(btn.dataset.jobId);
+        await loadApplications();
+        updateDawnProgress();
+        showToast('Removed from tracker');
+      } catch (err) {
+        handleCloudError(err, 'Could not remove application');
+      }
     });
   });
 
@@ -2339,12 +2567,14 @@ function renderTrackerTable(filteredApps) {
       const inp = wrap.querySelector('input');
       inp.focus();
       wrap.querySelector('button').addEventListener('click', async () => {
-        await api('/api/applications', {
-          method: 'POST',
-          body: JSON.stringify({ ...app, deadline: inp.value })
-        });
-        await loadApplications();
-        showToast('Deadline updated', 'success');
+        if (!(await requireSignIn('update deadlines'))) return;
+        try {
+          await getFb().upsertUserApplication(app, { job_id: app.job_id, deadline: inp.value });
+          await loadApplications();
+          showToast('Deadline updated', 'success');
+        } catch (err) {
+          handleCloudError(err, 'Could not update deadline');
+        }
       });
     });
   });
@@ -2357,12 +2587,14 @@ function renderTrackerTable(filteredApps) {
       const inp = wrap.querySelector('input');
       inp.focus();
       const commit = async () => {
-        await api('/api/applications', {
-          method: 'POST',
-          body: JSON.stringify({ ...app, notes: inp.value.trim() })
-        });
-        await loadApplications();
-        showToast('Note saved', 'success');
+        if (!(await requireSignIn('save notes'))) return;
+        try {
+          await getFb().upsertUserApplication(app, { job_id: app.job_id, notes: inp.value.trim() });
+          await loadApplications();
+          showToast('Note saved', 'success');
+        } catch (err) {
+          handleCloudError(err, 'Could not save note');
+        }
       };
       wrap.querySelector('button').addEventListener('click', commit);
       inp.addEventListener('keydown', (e) => {
@@ -2458,7 +2690,17 @@ function renderTracker() {
 
 async function loadApplications() {
   const prevLen = state.applications.length;
-  state.applications = await api('/api/applications');
+  const fb = getFb();
+  if (isSignedIn() && fb) {
+    try {
+      state.applications = await fb.loadUserApplications();
+    } catch (err) {
+      console.error('Failed to load cloud applications:', err);
+      state.applications = [];
+    }
+  } else {
+    state.applications = [];
+  }
   updateDawnProgress();
   updateNavAppCount(state.applications.length !== prevLen);
   renderTracker();
@@ -2799,9 +3041,9 @@ function initCvDropzone() {
 }
 
 function scheduleProfileAutosave() {
-  $('autosaveStatus').textContent = 'Saving...';
+  $('autosaveStatus').textContent = isSignedIn() ? 'Syncing...' : 'Sign in to save to cloud';
   clearTimeout(state.autosaveTimer);
-  state.autosaveTimer = setTimeout(() => saveProfile(true), 900);
+  state.autosaveTimer = setTimeout(() => saveProfile(true), 1400);
 }
 
 async function saveProfile(silent = false) {
@@ -2844,19 +3086,46 @@ async function saveProfile(silent = false) {
     }
   };
 
+  // Always update in-memory profile so live preview & job match scores work immediately
+  state.profile = { ...(state.profile || buildEmptyGuestProfile()), ...payload };
+
+  if (!isSignedIn()) {
+    if (silent) {
+      $('autosaveStatus').textContent = 'Sign in to save to cloud';
+      await loadJobs(false);
+      return;
+    }
+    if (!(await requireSignIn('save your private CV & profile'))) {
+      $('autosaveStatus').textContent = 'Sign in to save to cloud';
+      return;
+    }
+  }
+
   try {
-    state.profile = await api('/api/profile', { method: 'PUT', body: JSON.stringify(payload) });
-    $('autosaveStatus').textContent = 'Saved ✓';
-    if (!silent) showToast('Profile & CV saved', 'success');
+    state.profile = await getFb().saveUserProfile(payload);
+    $('autosaveStatus').textContent = 'Saved to cloud ✓';
+    if (!silent) showToast('Profile & CV saved privately to cloud', 'success');
     await loadJobs(false);
   } catch (err) {
     $('autosaveStatus').textContent = 'Save failed';
-    if (!silent) showToast(err.message || 'Could not save profile');
+    if (!silent) handleCloudError(err, 'Could not save profile to cloud');
   }
 }
 
 async function loadProfile() {
-  const p = await api('/api/profile');
+  const fb = getFb();
+  let p = null;
+  if (isSignedIn() && fb) {
+    try {
+      p = await fb.loadUserProfile();
+    } catch (err) {
+      console.error('Failed to load cloud profile:', err);
+      p = buildEmptyGuestProfile(state.user);
+    }
+  } else {
+    p = state.profile || buildEmptyGuestProfile();
+  }
+
   state.profile = p;
   state.rawCv = p.raw_cv || '';
   $('pFullName').value = p.full_name || '';
@@ -2882,17 +3151,22 @@ async function loadProfile() {
 
   updateProfileStrengthAndPreview();
   syncVisaStageFromProfile(p);
+  $('autosaveStatus').textContent = isSignedIn() ? 'All changes synced' : 'Sign in to save to cloud';
 
-  const [boards, settings] = await Promise.all([api('/api/boards'), api('/api/settings')]);
-  renderBoards(boards);
-  $('sAiProvider').value = settings.ai_provider || 'none';
-  syncCustomSelect($('sAiProvider'));
-  $('sAiBaseUrl').value = settings.ai_base_url || '';
-  $('sAiModel').value = settings.ai_model || '';
-  $('sAdzunaId').value = settings.adzuna_app_id || '';
-  $('sAiKeyBadge').textContent = settings.ai_api_key_set ? '(Configured)' : '(Optional)';
-  $('sAdzunaBadge').textContent = settings.adzuna_app_key_set ? '(Configured)' : '';
-  $('sReedBadge').textContent = settings.reed_api_key_set ? '(Configured)' : '';
+  if (state.isAdmin) {
+    try {
+      const [boards, settings] = await Promise.all([api('/api/boards'), api('/api/settings')]);
+      renderBoards(boards);
+      $('sAiProvider').value = settings.ai_provider || 'none';
+      syncCustomSelect($('sAiProvider'));
+      $('sAiBaseUrl').value = settings.ai_base_url || '';
+      $('sAiModel').value = settings.ai_model || '';
+      $('sAdzunaId').value = settings.adzuna_app_id || '';
+      $('sAiKeyBadge').textContent = settings.ai_api_key_set ? '(Configured)' : '(Optional)';
+      $('sAdzunaBadge').textContent = settings.adzuna_app_key_set ? '(Configured)' : '';
+      $('sReedBadge').textContent = settings.reed_api_key_set ? '(Configured)' : '';
+    } catch (_) {}
+  }
 }
 
 function renderBoards(boards) {
@@ -3087,25 +3361,33 @@ function wireEvents() {
 
   $('btnSubmitImport').addEventListener('click', async () => {
     $('importError').classList.add('hidden');
+    if (!(await requireSignIn('save a personal job link'))) return;
+    const closingDate = $('mDeadline').value;
+    if (closingDate && closingDate < new Date().toISOString().slice(0, 10)) {
+      $('importError').textContent = `Closing date (${closingDate}) has already passed.`;
+      $('importError').classList.remove('hidden');
+      return;
+    }
     try {
-      await api('/api/jobs/custom', {
-        method: 'POST',
-        body: JSON.stringify({
-          title: $('mTitle').value.trim(),
-          company: $('mCompany').value.trim(),
-          location: $('mLocation').value.trim() || 'London, UK',
-          apply_url: $('mUrl').value.trim(),
-          closing_date: $('mDeadline').value,
-          salary: $('mSalary').value.trim(),
-          tags: $('mTags').value.split(',').map((s) => s.trim()).filter(Boolean),
-          description: $('mDesc').value.trim()
-        })
+      const created = await getFb().createUserCustomJob({
+        title: $('mTitle').value.trim(),
+        company: $('mCompany').value.trim(),
+        location: $('mLocation').value.trim() || 'London, UK',
+        apply_url: $('mUrl').value.trim(),
+        closing_date: closingDate,
+        salary: $('mSalary').value.trim(),
+        tags: $('mTags').value.split(',').map((s) => s.trim()).filter(Boolean),
+        description: $('mDesc').value.trim()
       });
+      state.customJobs = [created, ...state.customJobs];
       $('importModal').classList.add('hidden');
-      showToast('Job added to DreamJob', 'success');
+      ['mTitle', 'mCompany', 'mLocation', 'mUrl', 'mDeadline', 'mSalary', 'mTags', 'mDesc'].forEach((id) => {
+        if ($(id)) $(id).value = '';
+      });
+      showToast('Personal job saved to your private account', 'success');
       await loadJobs(true);
     } catch (err) {
-      $('importError').textContent = err.message;
+      $('importError').textContent = err?.originalMessage || err.message || 'Could not add job';
       $('importError').classList.remove('hidden');
     }
   });
@@ -3165,18 +3447,20 @@ function wireEvents() {
   });
   $('qaSaveDraft').addEventListener('click', async () => {
     if (!state.qaJob) return;
-    await api('/api/applications', {
-      method: 'POST',
-      body: JSON.stringify({
+    if (!(await requireSignIn('save your draft'))) return;
+    try {
+      await getFb().upsertUserApplication(state.qaJob, {
         job_id: state.qaJob.id,
         status: 'Ready to Apply',
         deadline: $('qaDeadline').value,
         notes: $('qaNotes').value.trim(),
         cover_letter: $('qaCoverLetter').value
-      })
-    });
-    await loadApplications();
-    showToast('Draft saved', 'success');
+      });
+      await loadApplications();
+      showToast('Draft saved privately to cloud', 'success');
+    } catch (err) {
+      handleCloudError(err, 'Could not save draft');
+    }
   });
   $('qaLaunchAndApply').addEventListener('click', () => {
     if (!state.qaJob) return;
@@ -3187,19 +3471,22 @@ function wireEvents() {
       sourceEl: btn,
       buttonEl: btn,
       onApplied: async () => {
-        await api('/api/applications', {
-          method: 'POST',
-          body: JSON.stringify({
-            job_id: qaJob.id,
-            status: 'Applied',
-            deadline: $('qaDeadline').value,
-            notes: $('qaNotes').value.trim(),
-            cover_letter: $('qaCoverLetter').value
-          })
-        });
-        await loadApplications();
-        await loadJobs(false);
-        showToast('Application on its way', 'success', { withLogo: true });
+        if (await requireSignIn('track this application')) {
+          try {
+            await getFb().upsertUserApplication(qaJob, {
+              job_id: qaJob.id,
+              status: 'Applied',
+              deadline: $('qaDeadline').value,
+              notes: $('qaNotes').value.trim(),
+              cover_letter: $('qaCoverLetter').value
+            });
+            await loadApplications();
+            await loadJobs(false);
+            showToast('Application on its way', 'success', { withLogo: true });
+          } catch (err) {
+            handleCloudError(err, 'Could not save application');
+          }
+        }
         if (state.batchIndex < state.batchQueue.length - 1) {
           state.batchIndex++;
           await loadQuickApplyItem();
@@ -3222,7 +3509,7 @@ function wireEvents() {
     }
   });
 
-  // Tracker
+  // Tracker & Auth & Privacy
   $('trackerStatusFilter').addEventListener('change', () => {
     state.trackerFilter = $('trackerStatusFilter').value;
     renderTracker();
@@ -3230,6 +3517,31 @@ function wireEvents() {
   document.querySelectorAll('#trackerViewToggle .vt-btn').forEach((btn) => {
     btn.addEventListener('click', () => setTrackerView(btn.dataset.tview));
   });
+  $('btnExportCsv')?.addEventListener('click', exportApplicationsCsv);
+
+  $('btnGoogleSignIn')?.addEventListener('click', () => triggerGoogleSignIn());
+  document.querySelectorAll('[data-google-signin]').forEach((btn) => {
+    btn.addEventListener('click', () => triggerGoogleSignIn());
+  });
+  $('btnSignOut')?.addEventListener('click', async () => {
+    const fb = getFb();
+    if (!fb) return;
+    await fb.signOutUser();
+    state.user = null;
+    state.isAdmin = false;
+    state.profile = buildEmptyGuestProfile();
+    state.applications = [];
+    state.customJobs = [];
+    renderAuthUi();
+    await loadProfile();
+    await loadApplications();
+    await loadJobs(false);
+    showToast('Signed out cleanly');
+  });
+
+  $('btnOpenPrivacyModal')?.addEventListener('click', () => $('privacyModal')?.classList.remove('hidden'));
+  $('btnClosePrivacyModal')?.addEventListener('click', () => $('privacyModal')?.classList.add('hidden'));
+  $('btnDismissPrivacyModal')?.addEventListener('click', () => $('privacyModal')?.classList.add('hidden'));
 
   // Interactive hero stat pills
   $('statPillTotal')?.addEventListener('click', () => {
@@ -3340,6 +3652,7 @@ function wireEvents() {
       $('searchSuggestions')?.classList.add('hidden');
       $('applyModal')?.classList.add('hidden');
       $('importModal')?.classList.add('hidden');
+      $('privacyModal')?.classList.add('hidden');
     }
   });
 }
@@ -3387,6 +3700,42 @@ function initAutoExpiryRefresh() {
   });
 }
 
+async function refreshPrivateCloudData() {
+  const fb = getFb();
+  if (isSignedIn() && fb) {
+    try {
+      state.customJobs = await fb.loadUserCustomJobs();
+    } catch (_) {
+      state.customJobs = [];
+    }
+  } else {
+    state.customJobs = [];
+  }
+  await Promise.allSettled([loadProfile(), loadApplications()]);
+}
+
+window.addEventListener('dreamjob:firebase-notice', (e) => {
+  if (e?.detail?.message) showToast(e.detail.message);
+});
+
+window.addEventListener('dreamjob:auth-changed', async (e) => {
+  const detail = e?.detail || {};
+  const prevUid = state.user?.uid || null;
+  const nextUid = detail.user?.uid || null;
+  state.authReady = Boolean(detail.authReady);
+  state.user = detail.user || null;
+  state.isAdmin = Boolean(detail.isAdmin);
+  renderAuthUi();
+
+  if (prevUid !== nextUid) {
+    if (!nextUid) {
+      state.profile = buildEmptyGuestProfile();
+    }
+    await refreshPrivateCloudData();
+    await loadJobs(false);
+  }
+});
+
 (async function init() {
   initTheme();
   upgradeAllSelects();
@@ -3408,7 +3757,19 @@ function initAutoExpiryRefresh() {
     tabRo.observe($('mainTabs'));
   }
 
-  await Promise.allSettled([loadProfile(), loadApplications()]);
+  // Wait for Firebase Auth initialization before hydrating private user data
+  const fb = getFb();
+  if (fb?.ready) {
+    try {
+      await fb.ready;
+    } catch (_) {}
+    state.authReady = fb.authReady;
+    state.user = fb.user || null;
+    state.isAdmin = fb.isAdmin;
+  }
+  renderAuthUi();
+
+  await refreshPrivateCloudData();
   await loadJobs(true);
   initAutoExpiryRefresh();
 

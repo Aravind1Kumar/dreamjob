@@ -16,5 +16,9 @@
   },
   "dependencies": {
     "unpdf": "^3.0.0"
+  },
+  "devDependencies": {
+    "@firebase/eslint-plugin-security-rules": "^0.0.2",
+    "eslint": "^10.16.0"
   }
 }
