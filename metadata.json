@@ -1,5 +1,6 @@
 {
-  "name": "DreamJob",
-  "description": "DreamJob — Your UK career, within reach. Visa-sponsored roles, graduate schemes and internships, matched to your CV.",
-  "requestFramePermissions": []
+  "name": "Unknowns",
+  "description": "ClipFlow — Free AI video repurposing studio for turning long videos and live streams into viral 9:16 vertical shorts with animated captions.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -222,7 +222,7 @@ service cloud.firestore {
         allow get: if isValidId(userId)
           && isValidId(appId)
           && (isOwner(userId) || isAdmin())
-          && existing().ownerId == userId;
+          && (resource == null || existing().ownerId == userId);
 
         allow list: if (isOwner(userId) || isAdmin())
           && resource.data.ownerId == userId;
@@ -277,7 +277,7 @@ service cloud.firestore {
         allow get: if isValidId(userId)
           && isValidId(jobId)
           && (isOwner(userId) || isAdmin())
-          && existing().ownerId == userId;
+          && (resource == null || existing().ownerId == userId);
 
         allow list: if (isOwner(userId) || isAdmin())
           && resource.data.ownerId == userId;

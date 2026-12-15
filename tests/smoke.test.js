@@ -561,3 +561,132 @@ test('Firebase web config, guest job isolation, and stateless CV tailoring work 
   assert.equal(appsAfter.length, appsBefore.length);
 });
 
+test('contact lookup endpoints validate inputs, handle unconfigured keys, enrich via Hunter/Apollo, sanitize URLs, and cache results', async () => {
+  const { clearContactLookupCache } = await import('../src/contacts.js');
+  clearContactLookupCache();
+
+  // 1. Unconfigured provider status & graceful fallback
+  const statusRes = await fetch(`${baseUrl}/api/contacts/status`);
+  assert.equal(statusRes.status, 200);
+  const statusData = await statusRes.json();
+  assert.equal(typeof statusData.configured, 'boolean');
+
+  const invalidRes = await fetch(`${baseUrl}/api/contacts/lookup`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ company: 'Monzo', domain: 'http://127.0.0.1:8080/evil' })
+  });
+  assert.equal(invalidRes.status, 400);
+
+  // 2. Mocked Hunter.io + Apollo.io server
+  let hunterCalls = 0;
+  let apolloCalls = 0;
+  const mockContactFetcher = async (url) => {
+    const u = String(url);
+    if (u.startsWith('https://api.hunter.io/v2/domain-search')) {
+      hunterCalls += 1;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: {
+            domain: 'monzo.com',
+            pattern: '{first}.{last}',
+            emails: [
+              {
+                value: 'sarah.jenkins@monzo.com',
+                first_name: 'Sarah',
+                last_name: 'Jenkins',
+                position: 'Early Careers Recruiter',
+                confidence: 96,
+                verification: { status: 'valid' },
+                linkedin: 'https://www.linkedin.com/in/sarah-jenkins'
+              },
+              {
+                value: 'unsafe.link@monzo.com',
+                first_name: 'Alex',
+                last_name: 'Test',
+                position: 'Talent Partner',
+                confidence: 90,
+                verification: { status: 'valid' },
+                linkedin: 'javascript:alert(1)'
+              }
+            ]
+          }
+        })
+      };
+    }
+    if (u === 'https://api.apollo.io/api/v1/mixed_people/search') {
+      apolloCalls += 1;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          people: [
+            {
+              name: 'Priya Shah',
+              title: 'Engineering Manager',
+              email: 'priya.shah@monzo.com',
+              email_status: 'verified',
+              linkedin_url: 'https://www.linkedin.com/in/priya-shah'
+            }
+          ]
+        })
+      };
+    }
+    throw new Error(`Unexpected URL: ${u}`);
+  };
+
+  const isoDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dreamjob-contacts-'));
+  const mockServer = createAppServer({
+    dbPath: path.join(isoDir, 'contacts.db'),
+    port: 0,
+    host: '127.0.0.1',
+    contactFetcher: mockContactFetcher,
+    contactEnv: { HUNTER_API_KEY: 'test-hunter', APOLLO_API_KEY: 'test-apollo' }
+  });
+  await mockServer.start();
+  const mockUrl = `http://127.0.0.1:${mockServer.address().port}`;
+
+  try {
+    const sRes = await fetch(`${mockUrl}/api/contacts/status`);
+    const sJson = await sRes.json();
+    assert.equal(sJson.configured, true);
+    assert.equal(sJson.providers.hunter, true);
+    assert.equal(sJson.providers.apollo, true);
+
+    const lookup1 = await (await fetch(`${mockUrl}/api/contacts/lookup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ company: 'Monzo', domain: 'monzo.com', role_title: 'Graduate Software Engineer', role_category: 'Software Engineering' })
+    })).json();
+
+    assert.equal(lookup1.configured, true);
+    assert.equal(lookup1.cached, false);
+    assert.equal(lookup1.pattern, '{first}.{last}');
+    assert.ok(lookup1.contacts.length >= 3);
+    assert.equal(lookup1.contacts[0].email, 'sarah.jenkins@monzo.com');
+    const unsafeContact = lookup1.contacts.find((c) => c.email === 'unsafe.link@monzo.com');
+    assert.equal(unsafeContact.linkedin, '');
+    assert.ok(lookup1.contacts.some((c) => c.email === 'priya.shah@monzo.com' && c.provider === 'Apollo.io'));
+    assert.equal(hunterCalls, 1);
+    assert.equal(apolloCalls, 1);
+
+    // Repeat identical lookup hits 24h cache without extra upstream calls
+    const lookup2 = await (await fetch(`${mockUrl}/api/contacts/lookup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ company: 'Monzo', domain: 'monzo.com', role_title: 'Graduate Software Engineer', role_category: 'Software Engineering' })
+    })).json();
+    assert.equal(lookup2.cached, true);
+    assert.equal(hunterCalls, 1);
+    assert.equal(apolloCalls, 1);
+  } finally {
+    mockServer.close();
+    mockServer.db.close();
+    fs.rmSync(isoDir, { recursive: true, force: true });
+    clearContactLookupCache();
+  }
+});
+
+

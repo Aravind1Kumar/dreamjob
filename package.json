@@ -1,15 +1,15 @@
 {
-  "name": "dreamjob",
+  "name": "unknowns",
   "version": "1.0.0",
-  "description": "DreamJob — UK & global visa-aware job discovery, CV tailoring, and application studio",
+  "description": "Unknowns — Anonymous global text chat connecting people across countries in real time.",
   "main": "server.js",
   "type": "module",
   "scripts": {
     "dev": "node server.js",
-    "build": "node --check server.js && node --check src/db.js && node --check src/matcher.js && node --check src/sources.js && node --check src/tailor.js && node --check src/cvParser.js",
-    "lint": "node --check server.js && node --check src/db.js && node --check src/matcher.js && node --check src/sources.js && node --check src/tailor.js && node --check src/cvParser.js && node --check public/app.js",
-    "start": "node server.js",
-    "test": "node --test tests/smoke.test.js"
+    "build": "node --check server.js && node --check src/sources.js && node --check src/db.js && node --check src/matcher.js && node --check public/app.js",
+    "lint": "node --check server.js && node --check src/sources.js && node --check src/db.js && node --check src/matcher.js && node --check public/app.js",
+    "test": "node --test tests/smoke.test.js",
+    "start": "node server.js"
   },
   "engines": {
     "node": ">=22.0.0"

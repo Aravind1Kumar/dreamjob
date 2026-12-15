@@ -300,52 +300,117 @@ async function fetchRemotive(query = '') {
   );
 }
 
-/**
- * Fetch GitHub UK 2027 Tech Internships markdown list and parse open table rows.
- */
-async function fetchGithubUkTracker() {
-  const rawUrl = 'https://raw.githubusercontent.com/Open-Tech-Internships-2027/international/main/united-kingdom.md';
-  const md = await fetchText(rawUrl);
-  const lines = md.split('\n');
-  const parsed = [];
+const UK_TRACKER_LOC_RE = /\b(united kingdom|uk|england|scotland|wales|northern ireland|london|manchester|birmingham|edinburgh|glasgow|bristol|cambridge|oxford|leeds|brighton|belfast|sheffield|nottingham|newcastle|liverpool|cardiff|southampton|reading|guildford|bath|york|coventry|leicester|exeter|warwick|aberdeen|dundee|swansea|milton keynes|leatherhead|horsham|ely|slough|maidenhead|staines|woking|croydon)\b/i;
+const NON_UK_TRACKER_LOC_RE = /(?:,\s*(?:al|ak|az|ar|ca|co|ct|de|fl|ga|hi|id|il|in|ia|ks|ky|la|me|md|ma|mi|mn|ms|mo|mt|ne|nv|nh|nj|nm|ny|nc|nd|oh|ok|or|pa|ri|sc|sd|tn|tx|ut|vt|va|wa|wv|wi|wy|dc|on|qc|bc|ab|ns|mb)\b)|\b(usa|united states|canada|australia|ontario|alabama|massachusetts|ohio|connecticut|new hampshire|pennsylvania)\b/i;
+
+function parseRelativeAgeToIso(raw = '') {
+  const s = String(raw || '').trim().toLowerCase();
+  if (!s) return '';
+  const dayMatch = s.match(/^(\d+)\s*d$/);
+  if (dayMatch) return daysAgoIso(Number(dayMatch[1]));
+  const hrMatch = s.match(/^(\d+)\s*h$/);
+  if (hrMatch) return daysAgoIso(0);
+  const moMatch = s.match(/^(\d+)\s*mo$/);
+  if (moMatch) return daysAgoIso(Number(moMatch[1]) * 30);
+  return parseDateToIso(s) || '';
+}
+
+function parseSimplifyHtmlTable(html, { sourceLabel, defaultLevel, tagLabel }) {
+  const results = [];
   let lastCompany = '';
+  const rowRegex = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
+  let rowMatch;
 
-  for (const line of lines) {
-    if (!line.trim().startsWith('|')) continue;
-    const cells = line.split('|').slice(1, -1).map((c) => c.trim());
+  while ((rowMatch = rowRegex.exec(html)) !== null) {
+    const rowHtml = rowMatch[1];
+    const cells = [];
+    const cellRegex = /<td[^>]*>([\s\S]*?)<\/td>/gi;
+    let cellMatch;
+    while ((cellMatch = cellRegex.exec(rowHtml)) !== null) {
+      cells.push(cellMatch[1]);
+    }
     if (cells.length < 4) continue;
-    if (/^company$/i.test(cells[0]) || /^[-:\s]+$/.test(cells[0])) continue;
 
-    // Extract company name (strip markdown links or bold)
-    let company = cells[0].replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/\*\*/g, '').replace(/[↳↪]/g, '').trim();
+    let company = stripHtml(cells[0]).replace(/[↳↪🔥🛂🇺🇸🔒]/g, '').trim();
     if (!company && lastCompany) company = lastCompany;
     if (!company) continue;
     lastCompany = company;
 
-    const roleTitle = cells[1].replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').trim();
-    const location = cells[2].replace(/<br\s*\/?>/gi, ', ').trim() || 'United Kingdom';
+    const rawTitle = stripHtml(cells[1]).replace(/[🔥🛂🇺🇸]/g, '').trim();
+    const location = stripHtml(cells[2].replace(/<br\s*\/?>/gi, ', ')).replace(/\s*,\s*/g, ', ').trim();
     const linkCell = cells[3] || '';
-    const hrefMatch = linkCell.match(/href="([^"]+)"/i) || linkCell.match(/\((https?:\/\/[^)]+)\)/);
-    if (!hrefMatch || /🔒|closed/i.test(`${roleTitle} ${linkCell}`)) continue;
+    const ageCell = stripHtml(cells[4] || '');
 
-    const datePosted = (cells[4] || '').trim();
-    const normalizedPosted = parseDateToIso(datePosted) || '';
-    parsed.push(
+    if (!rawTitle || !location || !UK_TRACKER_LOC_RE.test(location) || NON_UK_TRACKER_LOC_RE.test(location)) continue;
+    if (/🔒|\bclosed\b/i.test(`${rawTitle} ${linkCell}`)) continue;
+
+    const hrefs = [...linkCell.matchAll(/href="(https?:\/\/[^"]+)"/gi)].map((m) => m[1]);
+    // Prefer direct employer ATS link over wrapper link when both are present
+    const directUrl = hrefs.find((u) => !/simplify\.jobs\/p\//i.test(u)) || hrefs[0] || '';
+    if (!directUrl) continue;
+
+    const postedAt = parseRelativeAgeToIso(ageCell);
+    const level =
+      defaultLevel === 'Internship'
+        ? (/placement|year in industry/i.test(rawTitle) ? 'Industrial Placement' : 'Internship')
+        : (/intern/i.test(rawTitle) ? 'Internship' : 'Graduate');
+
+    results.push(
       buildNormalizedJob({
-        externalId: `${company}-${roleTitle}-${location}`,
-        source: 'GitHub UK 2027 Tracker',
-        title: roleTitle,
+        externalId: `${tagLabel}-${company}-${rawTitle}-${location}`,
+        source: sourceLabel,
+        title: rawTitle,
         company,
         location,
-        description: `Early-career UK role sourced from Open-Tech-Internships-2027 UK tracker. Posted: ${datePosted}. Verify visa sponsorship and cohort eligibility on the company portal.`,
-        applyUrl: hrefMatch[1],
-        tags: ['UK Early Careers', '2027'],
-        postedAt: normalizedPosted,
-        explicitLevel: /placement|year in industry/i.test(roleTitle) ? 'Industrial Placement' : 'Internship'
+        description: `Live UK ${defaultLevel.toLowerCase()} role sourced from ${sourceLabel}. Location: ${location}.${ageCell ? ` Listed ${ageCell} ago.` : ''} Apply directly on the employer portal and confirm visa sponsorship eligibility.`,
+        applyUrl: directUrl,
+        tags: ['UK Early Careers', tagLabel],
+        postedAt,
+        explicitLevel: level
       })
     );
   }
-  return parsed.slice(0, 100);
+  return results;
+}
+
+/**
+ * Fetch live UK Graduate & Internship roles from active GitHub early-career trackers.
+ */
+async function fetchGithubUkTracker() {
+  const feeds = [
+    {
+      url: 'https://raw.githubusercontent.com/SimplifyJobs/New-Grad-Positions/dev/README.md',
+      sourceLabel: 'GitHub UK New Grad Tracker',
+      defaultLevel: 'Graduate',
+      tagLabel: 'New Grad'
+    },
+    {
+      url: 'https://raw.githubusercontent.com/SimplifyJobs/Summer2026-Internships/dev/README.md',
+      sourceLabel: 'GitHub UK Internships Tracker',
+      defaultLevel: 'Internship',
+      tagLabel: 'Summer Internship'
+    }
+  ];
+
+  const settled = await Promise.allSettled(
+    feeds.map(async (feed) => {
+      const content = await fetchText(feed.url);
+      return parseSimplifyHtmlTable(content, feed);
+    })
+  );
+
+  const combined = [];
+  let succeeded = 0;
+  for (const res of settled) {
+    if (res.status === 'fulfilled') {
+      succeeded++;
+      combined.push(...res.value);
+    }
+  }
+  if (succeeded === 0) {
+    throw new Error('Could not reach GitHub UK early-career trackers');
+  }
+  return combined.slice(0, 220);
 }
 
 /**
@@ -740,6 +805,21 @@ export function insertCustomJob(db, input) {
   return job;
 }
 
+function isBlockedInternalHost(hostname = '') {
+  const h = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (!h) return true;
+  if (h === 'localhost' || h === '0.0.0.0' || h === '::1' || h.endsWith('.local') || h.endsWith('.internal')) {
+    return true;
+  }
+  if (/^127\./.test(h) || /^10\./.test(h) || /^169\.254\./.test(h) || /^192\.168\./.test(h)) {
+    return true;
+  }
+  const m172 = h.match(/^172\.(\d+)\./);
+  if (m172 && Number(m172[1]) >= 16 && Number(m172[1]) <= 31) return true;
+  if (/^(fc|fd|fe80):/i.test(h)) return true;
+  return false;
+}
+
 /**
  * Validate whether an employer apply_url looks well-formed HTTP(S) and check for 404/410 responses.
  */
@@ -752,6 +832,9 @@ export async function validateApplyUrl(rawUrl, fetchImpl = fetch) {
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     return { ok: false, expired: false, status: 0, reason: 'URL must use http or https.' };
+  }
+  if (isBlockedInternalHost(parsed.hostname)) {
+    return { ok: false, expired: false, status: 0, reason: 'Private or local addresses are not allowed.' };
   }
 
   const probe = async (method) => {

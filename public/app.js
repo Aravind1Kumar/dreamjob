@@ -12,7 +12,9 @@ const state = {
   skillsList: [],
   activeStudioJobId: null,
   activeCvHtml: '',
+  cvPreviewMode: 'highlight',
   activeDrawerJobId: null,
+  contactLookupCache: new Map(),
   selectedIds: new Set(),
   batchQueue: [],
   batchIndex: 0,
@@ -939,20 +941,26 @@ function launchOfferCelebration() {
 
 async function triggerPaperPlaneApply({ job, sourceEl = null, cardEl = null, buttonEl = null, fromHero = false, onApplied = null }) {
   if (!job || state.inFlightIds.has(job.id)) return;
-  state.inFlightIds.add(job.id);
-
-  // Synchronously open blank tab so popup blockers allow it
-  const blankTab = window.open('', '_blank');
-  if (blankTab) {
-    try { blankTab.opener = null; } catch (_) {}
-  }
 
   if (!isValidHttpUrl(job.apply_url)) {
-    if (blankTab && !blankTab.closed) blankTab.close();
-    state.inFlightIds.delete(job.id);
     openDrawer(job.id);
     showToast('This link looks broken. View details.');
     return;
+  }
+
+  state.inFlightIds.add(job.id);
+
+  // Open the real application URL synchronously inside the click gesture
+  // so popup blockers allow it and background-tab rAF throttling never leaves an about:blank screen.
+  const openedTab = window.open(job.apply_url, '_blank', 'noopener,noreferrer');
+  if (!openedTab) {
+    const a = document.createElement('a');
+    a.href = job.apply_url;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
   }
 
   if (cardEl) {
@@ -965,11 +973,7 @@ async function triggerPaperPlaneApply({ job, sourceEl = null, cardEl = null, but
     buttonEl.textContent = 'Sent ✓';
   }
 
-  if (prefersReducedMotion()) {
-    if (blankTab && !blankTab.closed) blankTab.location.href = job.apply_url;
-    else window.open(job.apply_url, '_blank', 'noopener,noreferrer');
-    state.inFlightIds.delete(job.id);
-  } else {
+  if (!prefersReducedMotion()) {
     let sx = window.innerWidth * 0.5;
     let sy = window.innerHeight * 0.5;
     if (fromHero) {
@@ -989,12 +993,11 @@ async function triggerPaperPlaneApply({ job, sourceEl = null, cardEl = null, but
     const cx = (sx + dx) * 0.5 - 35;
     const cy = Math.min(sy, dy) - 105;
 
-    await flyPaperPlaneAlongArc({ sx, sy, cx, cy, dx, dy, duration: 900 });
-
-    if (blankTab && !blankTab.closed) blankTab.location.href = job.apply_url;
-    else window.open(job.apply_url, '_blank', 'noopener,noreferrer');
-    state.inFlightIds.delete(job.id);
+    // Fire-and-forget so tab switching never freezes navigation or locks the button
+    flyPaperPlaneAlongArc({ sx, sy, cx, cy, dx, dy, duration: 750 }).catch(() => {});
   }
+
+  setTimeout(() => state.inFlightIds.delete(job.id), 900);
 
   try {
     const existingApp = getAppForJob(job.id);
@@ -1578,6 +1581,34 @@ function emptyJobsHtml() {
   `;
 }
 
+function attachCardTilt(el, maxDeg = 3.6) {
+  if (!el || prefersReducedMotion()) return;
+  const finePointer = window.matchMedia && window.matchMedia('(pointer: fine)').matches;
+  if (!finePointer) return;
+
+  el.addEventListener('pointermove', (e) => {
+    const rect = el.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const px = x / rect.width - 0.5;
+    const py = y / rect.height - 0.5;
+    el.style.setProperty('--mx', `${x}px`);
+    el.style.setProperty('--my', `${y}px`);
+    el.style.setProperty('--rx', `${(-py * maxDeg * 2).toFixed(2)}deg`);
+    el.style.setProperty('--ry', `${(px * maxDeg * 2).toFixed(2)}deg`);
+    el.classList.add('is-tilting');
+  }, { passive: true });
+
+  const resetTilt = () => {
+    el.classList.remove('is-tilting');
+    el.style.setProperty('--rx', '0deg');
+    el.style.setProperty('--ry', '0deg');
+  };
+  el.addEventListener('pointerleave', resetTilt, { passive: true });
+  el.addEventListener('pointercancel', resetTilt, { passive: true });
+}
+
 function bindJobCardEvents(root) {
   if (!root) return;
 
@@ -1586,13 +1617,7 @@ function bindJobCardEvents(root) {
       if (e.target.closest('button, a')) return;
       openDrawer(card.dataset.jobId);
     });
-    if (!prefersReducedMotion()) {
-      card.addEventListener('pointermove', (e) => {
-        const rect = card.getBoundingClientRect();
-        card.style.setProperty('--mx', `${e.clientX - rect.left}px`);
-        card.style.setProperty('--my', `${e.clientY - rect.top}px`);
-      }, { passive: true });
-    }
+    attachCardTilt(card, 3.6);
   });
 
   root.querySelectorAll('.badge-skill-filter').forEach((tag) => {
@@ -1813,6 +1838,7 @@ function renderHeroFloatingCards(heroJobs) {
     state.displayedHeroIds = nextIds;
 
     root.querySelectorAll('.hero-job-link').forEach((link) => {
+      attachCardTilt(link, 3.2);
       link.addEventListener('click', (e) => {
         if (e.target.closest('.fc-details-pill')) {
           e.preventDefault();
@@ -2386,7 +2412,7 @@ function renderDrawerPipeline(jobId, activeStatus) {
     btn.classList.toggle('current', i === idx);
     btn.onclick = async () => {
       await setJobStatus(jobId, btn.dataset.pipe, { toast: `Moved to ${btn.dataset.pipe}` });
-      if (btn.dataset.pipe === 'Offer') launchOfferCelebration();
+      launchMilestoneCelebration(btn.dataset.pipe);
       renderDrawerPipeline(jobId, btn.dataset.pipe);
     };
   });
@@ -2460,7 +2486,8 @@ function openDrawer(jobId) {
     $('drawerSkillTip').classList.add('hidden');
   }
 
-  $('drawerDesc').textContent = cleanPlainText(job.description) || 'Open the employer portal for full requirements.';
+  renderJobContactCard($('drawerContactCard'), job);
+  renderDescriptionWithContacts($('drawerDesc'), job);
   $('drawerTailorBtn').onclick = () => {
     closeDrawer();
     openStudio(job.id);
@@ -2496,6 +2523,580 @@ function refreshDrawerIfOpen() {
   if (!state.activeDrawerJobId) return;
   const app = getAppForJob(state.activeDrawerJobId);
   renderDrawerPipeline(state.activeDrawerJobId, app?.status || '');
+}
+
+// ==========================================
+// HR & HIRING MANAGER CONTACT EXTRACTOR
+// ==========================================
+
+const ATS_AND_BOARD_HOSTS = [
+  'greenhouse.io', 'lever.co', 'ashbyhq.com', 'myworkdayjobs.com', 'workday.com',
+  'smartrecruiters.com', 'icims.com', 'bamboohr.com', 'workable.com', 'reed.co.uk',
+  'adzuna.co.uk', 'adzuna.com', 'linkedin.com', 'indeed.co.uk', 'indeed.com',
+  'arbeitnow.com', 'remotive.com', 'github.com', 'recruitee.com', 'breezy.hr',
+  'jobvite.com', 'taleo.net', 'successfactors.com', 'successfactors.eu', 'ultipro.com',
+  'jazzhr.com', 'glassdoor.co.uk', 'glassdoor.com', 'totaljobs.com', 'cv-library.co.uk',
+  'gradcracker.com', 'brightnetwork.co.uk', 'targetjobs.co.uk', 'otta.com', 'welcometothejungle.com',
+  'pinpointhq.com', 'teamtailor.com', 'rippling.com', 'personio.de', 'personio.com', 'comeet.com'
+];
+
+const FREEMAIL_DOMAINS = new Set([
+  'gmail.com', 'googlemail.com', 'yahoo.com', 'yahoo.co.uk', 'outlook.com',
+  'hotmail.com', 'hotmail.co.uk', 'live.com', 'icloud.com', 'me.com', 'proton.me', 'protonmail.com'
+]);
+
+const KNOWN_UK_COMPANY_DOMAINS = {
+  monzo: 'monzo.com',
+  revolut: 'revolut.com',
+  wise: 'wise.com',
+  transferwise: 'wise.com',
+  deliveroo: 'deliveroo.co.uk',
+  deepmind: 'deepmind.com',
+  'google deepmind': 'deepmind.com',
+  stripe: 'stripe.com',
+  palantir: 'palantir.com',
+  cloudflare: 'cloudflare.com',
+  citadel: 'citadel.com',
+  'citadel securities': 'citadelsecurities.com',
+  'jane street': 'janestreet.com',
+  'two sigma': 'twosigma.com',
+  'goldman sachs': 'gs.com',
+  jpmorgan: 'jpmorgan.com',
+  'jp morgan': 'jpmorgan.com',
+  'j.p. morgan': 'jpmorgan.com',
+  barclays: 'barclays.co.uk',
+  hsbc: 'hsbc.com',
+  lloyds: 'lloydsbanking.com',
+  'lloyds banking group': 'lloydsbanking.com',
+  natwest: 'natwestgroup.com',
+  arm: 'arm.com',
+  darktrace: 'darktrace.com',
+  ocado: 'ocadogroup.com',
+  'ocado technology': 'ocadogroup.com',
+  skyscanner: 'skyscanner.net',
+  'starling bank': 'starlingbank.com',
+  starling: 'starlingbank.com',
+  'checkout.com': 'checkout.com',
+  checkout: 'checkout.com',
+  gocardless: 'gocardless.com',
+  cleo: 'meetcleo.com',
+  wayve: 'wayve.ai',
+  synthesia: 'synthesia.io',
+  improbable: 'improbable.io',
+  graphcore: 'graphcore.ai',
+  oaknorth: 'oaknorth.co.uk',
+  marshmallow: 'marshmallow.com',
+  snyk: 'snyk.io',
+  figma: 'figma.com',
+  datadog: 'datadoghq.com',
+  anthropic: 'anthropic.com',
+  openai: 'openai.com',
+  spotify: 'spotify.com',
+  meta: 'meta.com',
+  google: 'google.com',
+  amazon: 'amazon.co.uk',
+  microsoft: 'microsoft.com',
+  bloomberg: 'bloomberg.net',
+  bbc: 'bbc.co.uk',
+  pwc: 'pwc.com',
+  deloitte: 'deloitte.co.uk',
+  ey: 'uk.ey.com',
+  kpmg: 'kpmg.co.uk',
+  unilever: 'unilever.com',
+  astrazeneca: 'astrazeneca.com',
+  gsk: 'gsk.com',
+  'rolls-royce': 'rolls-royce.com',
+  'bae systems': 'baesystems.com',
+  tesco: 'tesco.com',
+  sainsburys: 'sainsburys.co.uk',
+  "sainsbury's": 'sainsburys.co.uk',
+  bt: 'bt.com',
+  vodafone: 'vodafone.com',
+  sky: 'sky.uk',
+  expediagroup: 'expediagroup.com',
+  expedia: 'expediagroup.com',
+  trainline: 'thetrainline.com',
+  'just eat': 'justeattakeaway.com',
+  zoopla: 'zoopla.co.uk',
+  rightmove: 'rightmove.co.uk',
+  autotrader: 'autotrader.co.uk',
+  'auto trader': 'autotrader.co.uk',
+  canva: 'canva.com',
+  notion: 'makenotion.com',
+  linear: 'linear.app',
+  vercel: 'vercel.com',
+  supabase: 'supabase.io',
+  intercom: 'intercom.com',
+  paddle: 'paddle.com',
+  multiverse: 'multiverse.io',
+  tractable: 'tractable.ai',
+  elevenlabs: 'elevenlabs.io',
+  mistral: 'mistral.ai',
+  isomorphic: 'isomorphiclabs.com',
+  'isomorphic labs': 'isomorphiclabs.com',
+  'g-research': 'gresearch.com',
+  'man group': 'man.com',
+  optiver: 'optiver.com',
+  'jump trading': 'jumptrading.com',
+  'hudson river trading': 'hudson-trading.com',
+  'morgan stanley': 'morganstanley.com',
+  'bank of america': 'bofa.com',
+  ubs: 'ubs.com',
+  citi: 'citi.com',
+  blackrock: 'blackrock.com',
+  visa: 'visa.com',
+  mastercard: 'mastercard.com',
+  americanexpress: 'aexp.com',
+  'american express': 'aexp.com',
+  accenture: 'accenture.com',
+  capgemini: 'capgemini.com',
+  ibm: 'ibm.com',
+  oracle: 'oracle.com',
+  salesforce: 'salesforce.com',
+  sap: 'sap.com',
+  cisco: 'cisco.com',
+  nvidia: 'nvidia.com',
+  amd: 'amd.com',
+  apple: 'apple.com',
+  netflix: 'netflix.com',
+  uber: 'uber.com',
+  airbnb: 'airbnb.com',
+  atlassian: 'atlassian.com',
+  shopify: 'shopify.com',
+  twilio: 'twilio.com',
+  snowflake: 'snowflake.com',
+  databricks: 'databricks.com'
+};
+
+function classifyExtractedEmail(email) {
+  const local = String(email || '').split('@')[0].toLowerCase();
+  if (/(career|job|recruit|talent|hiring|hr|people|grad|earlycareer|campus|intern|university)/.test(local)) {
+    return 'Recruiting / HR (in job post)';
+  }
+  if (/(access|accommodat|adjust|disabilit|inclusion)/.test(local)) {
+    return 'Candidate Support / Adjustments (in job post)';
+  }
+  if (/^[a-z]+[._-][a-z]+$/.test(local)) {
+    return 'Direct Contact (in job post)';
+  }
+  return 'Listed in Job Description';
+}
+
+function resolveOfficialCompanyDomain(job, verifiedEmails = []) {
+  for (const item of verifiedEmails) {
+    const dom = String(item.email || '').split('@')[1]?.toLowerCase();
+    if (dom && !FREEMAIL_DOMAINS.has(dom) && !ATS_AND_BOARD_HOSTS.some((h) => dom === h || dom.endsWith(`.${h}`))) {
+      return dom;
+    }
+  }
+
+  const companyNorm = String(job?.company || '')
+    .toLowerCase()
+    .replace(/\b(ltd|limited|plc|inc|llc|llp|uk|group|technologies|technology|corp|corporation)\b/g, '')
+    .replace(/[^a-z0-9.&'\-\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (companyNorm && KNOWN_UK_COMPANY_DOMAINS[companyNorm]) {
+    return KNOWN_UK_COMPANY_DOMAINS[companyNorm];
+  }
+  const fullNorm = String(job?.company || '').toLowerCase().trim();
+  if (fullNorm && KNOWN_UK_COMPANY_DOMAINS[fullNorm]) {
+    return KNOWN_UK_COMPANY_DOMAINS[fullNorm];
+  }
+  for (const [key, dom] of Object.entries(KNOWN_UK_COMPANY_DOMAINS)) {
+    if (key.length >= 4 && (companyNorm === key || fullNorm.startsWith(`${key} `))) {
+      return dom;
+    }
+  }
+
+  if (job?.apply_url && isValidHttpUrl(job.apply_url)) {
+    try {
+      const host = new URL(job.apply_url).hostname.toLowerCase();
+      const isBoard = ATS_AND_BOARD_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
+      if (!isBoard) {
+        return host.replace(/^(?:www|careers|jobs|apply|boards|join|talent|uk|en|work|recruiting)\./i, '');
+      }
+    } catch (_) {}
+  }
+
+  return '';
+}
+
+function inferHiringManagerTitle(job, reportingTo = '') {
+  if (reportingTo) return reportingTo;
+  const cat = String(job?.role_category || '').toLowerCase();
+  const title = String(job?.title || '').toLowerCase();
+  if (/data|ml|machine learning|ai|analytics|scientist/.test(cat + ' ' + title)) return 'Head of Data OR Data Science Manager';
+  if (/quant|trading|research/.test(cat + ' ' + title)) return 'Head of Quantitative Research OR Quant Lead';
+  if (/product|pm\b/.test(cat + ' ' + title)) return 'Head of Product OR Product Manager';
+  if (/design|ux|ui/.test(cat + ' ' + title)) return 'Head of Design OR Design Manager';
+  if (/finance|bank|audit|consult|accounting/.test(cat + ' ' + title)) return 'Hiring Manager OR Talent Acquisition';
+  if (/cyber|security|cloud|devops|infra/.test(cat + ' ' + title)) return 'Head of Security OR Infrastructure Manager';
+  return 'Engineering Manager OR Head of Engineering';
+}
+
+function extractJobContacts(job) {
+  const rawDesc = cleanPlainText(job?.description || '');
+  const emailRegex = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
+  const ignoredLocalRe = /^(?:no-?reply|donotreply|do-not-reply|mailer-daemon|postmaster|bounce|privacy|dpo|gdpr|legal|unsubscribe|support)$/i;
+  const ignoredDomainRe = /^(?:example\.com|test\.com|domain\.com|email\.com|company\.com|yourdomain\.com|sentry\.io|w3\.org)$/i;
+
+  const seen = new Set();
+  const verifiedEmails = [];
+  let match;
+  while ((match = emailRegex.exec(rawDesc)) !== null) {
+    const cleaned = match[0].replace(/[.,;:!?)]+$/, '');
+    const lower = cleaned.toLowerCase();
+    const [local, dom] = lower.split('@');
+    if (!local || !dom || seen.has(lower)) continue;
+    if (ignoredLocalRe.test(local) || ignoredDomainRe.test(dom)) continue;
+    if (/\.(png|jpg|jpeg|svg|gif|webp|css|js)$/i.test(dom)) continue;
+    seen.add(lower);
+    verifiedEmails.push({
+      email: cleaned,
+      label: classifyExtractedEmail(cleaned),
+      verified: true
+    });
+  }
+
+  // Sort recruiting/direct emails ahead of support/adjustments
+  verifiedEmails.sort((a, b) => {
+    const score = (x) => (x.label.includes('Recruiting') ? 0 : x.label.includes('Direct') ? 1 : 2);
+    return score(a) - score(b);
+  });
+
+  // Extract explicit contact person or reporting manager role mentioned in description
+  let namedContact = '';
+  const nameMatch = rawDesc.match(/(?:hiring manager|recruiter|talent partner|contact person|reach out to|contact)\s*[:\-]?\s+([A-Z][a-z]{1,18}\s+[A-Z][a-z]{1,22})\b/);
+  if (nameMatch && !/^(?:Our Team|The Team|Human Resources|Talent Acquisition|United Kingdom|Your Application)$/i.test(nameMatch[1])) {
+    namedContact = nameMatch[1].trim();
+  }
+
+  let reportingTo = '';
+  const reportMatch = rawDesc.match(/report(?:ing|s)?\s+(?:directly\s+)?to\s+(?:the\s+|our\s+)?([A-Z][A-Za-z&/\-\s]{3,42}?)(?=[.,;\n]|(?:\s+(?:and|who|in|at|based|to)\b))/);
+  if (reportMatch) {
+    reportingTo = reportMatch[1].trim();
+  }
+
+  const domain = resolveOfficialCompanyDomain(job, verifiedEmails);
+  const isEarlyCareer = /graduate|intern|placement|student|junior|entry/i.test(`${job?.level || ''} ${job?.title || ''}`);
+
+  const suggestedEmails = [];
+  if (!verifiedEmails.length && domain) {
+    if (isEarlyCareer) {
+      suggestedEmails.push({ email: `earlycareers@${domain}`, label: 'Common Early Careers inbox (unverified)', verified: false });
+      suggestedEmails.push({ email: `careers@${domain}`, label: 'Common Recruiting inbox (unverified)', verified: false });
+    } else {
+      suggestedEmails.push({ email: `careers@${domain}`, label: 'Common Recruiting inbox (unverified)', verified: false });
+      suggestedEmails.push({ email: `talent@${domain}`, label: 'Common Talent inbox (unverified)', verified: false });
+    }
+  }
+
+  const company = String(job?.company || '').trim();
+  const city = extractCityLabel(job?.location || '');
+  const cityPart = city && city !== 'United Kingdom' && city !== 'Remote' ? ` ${city}` : ' UK';
+
+  const recruiterQuery = isEarlyCareer
+    ? `"${company}" ("Early Careers" OR "University Recruiter" OR "Campus Recruiter" OR "Talent Acquisition")${cityPart}`
+    : `"${company}" ("Recruiter" OR "Talent Acquisition" OR "People Partner")${cityPart}`;
+  const managerRole = inferHiringManagerTitle(job, reportingTo);
+  const managerQuery = namedContact
+    ? `"${namedContact}" "${company}"`
+    : `"${company}" (${managerRole})${cityPart}`;
+
+  return {
+    verifiedEmails: verifiedEmails.slice(0, 3),
+    suggestedEmails,
+    namedContact,
+    reportingTo,
+    domain,
+    linkedinRecruiterUrl: `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(recruiterQuery)}`,
+    linkedinManagerUrl: `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(managerQuery)}`
+  };
+}
+
+function buildOutreachDrafts(job, contactInfo) {
+  const p = state.profile || {};
+  const senderName = (p.full_name || state.user?.displayName || '[Your Name]').trim();
+  const matched = (job?.match?.matchedSkills || []).slice(0, 3);
+  const skillsLine = matched.length
+    ? `my background in ${matched.join(', ')}`
+    : (p.headline ? `my background as a ${p.headline}` : 'my relevant technical and academic background');
+  const greeting = contactInfo?.namedContact ? `Hi ${contactInfo.namedContact.split(' ')[0]},` : `Hi ${job.company} Recruiting Team,`;
+  const links = [p.linkedin, p.github, p.portfolio].filter(Boolean).slice(0, 2);
+  const linksLine = links.length ? `\nProfile: ${links.join(' | ')}` : '';
+  const subject = `Application Inquiry: ${job.title} — ${senderName}`;
+  const emailBody = `${greeting}\n\nI recently applied for the ${job.title} role at ${job.company} (${extractCityLabel(job.location)}) and wanted to reach out directly. With ${skillsLine}, I'm excited about the opportunity to contribute to the team.\n\nWould you be able to share any insight into the hiring timeline or the best contact for this role? Happy to share my tailored CV directly.\n\nBest regards,\n${senderName}${linksLine}`;
+
+  const shortGreeting = contactInfo?.namedContact ? `Hi ${contactInfo.namedContact.split(' ')[0]},` : 'Hi there,';
+  let linkedinNote = `${shortGreeting} I'm applying for the ${job.title} role at ${job.company} and would love to connect. I bring experience in ${matched.length ? matched.slice(0, 2).join(' & ') : 'this space'} and would appreciate any tips on the team or hiring process. Thanks! — ${senderName}`;
+  if (linkedinNote.length > 290) {
+    linkedinNote = `${shortGreeting} Applying for ${job.title} at ${job.company} and would love to connect! Strong match on ${matched[0] || 'key requirements'}—would really appreciate any advice on the role. — ${senderName}`.slice(0, 290);
+  }
+
+  return { subject, emailBody, linkedinNote };
+}
+
+function buildMailtoHref(email, subject, body) {
+  return `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
+function renderDescriptionWithContacts(container, job) {
+  if (!container) return;
+  const text = cleanPlainText(job?.description) || 'Open the employer portal for full requirements.';
+  const contactInfo = extractJobContacts(job);
+  const drafts = buildOutreachDrafts(job, contactInfo);
+
+  container.textContent = '';
+  const emailRe = /([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g;
+  let lastIndex = 0;
+  let m;
+  while ((m = emailRe.exec(text)) !== null) {
+    if (m.index > lastIndex) {
+      container.appendChild(document.createTextNode(text.slice(lastIndex, m.index)));
+    }
+    const rawEmail = m[1];
+    const cleanEmail = rawEmail.replace(/[.,;:!?)]+$/, '');
+    const trailing = rawEmail.slice(cleanEmail.length);
+    const a = document.createElement('a');
+    a.className = 'drawer-desc-email';
+    a.href = buildMailtoHref(cleanEmail, drafts.subject, drafts.emailBody);
+    a.textContent = cleanEmail;
+    a.title = `Email ${cleanEmail}`;
+    container.appendChild(a);
+    if (trailing) container.appendChild(document.createTextNode(trailing));
+    lastIndex = m.index + rawEmail.length;
+  }
+  if (lastIndex < text.length) {
+    container.appendChild(document.createTextNode(text.slice(lastIndex)));
+  }
+}
+
+function renderLiveLookupResults(liveRoot, data, job, baseDrafts) {
+  if (!liveRoot) return;
+  if (!data) {
+    liveRoot.innerHTML = '';
+    liveRoot.classList.add('hidden');
+    return;
+  }
+  liveRoot.classList.remove('hidden');
+
+  if (!data.configured) {
+    liveRoot.innerHTML = `
+      <div class="contact-live-notice">
+        <strong>Activate live HR &amp; Manager email lookup:</strong>
+        <span>Add a free-tier <code>HUNTER_API_KEY</code> or <code>APOLLO_API_KEY</code> in your server environment secrets (AI Studio Secrets or Vercel Environment Variables) to fetch verified recruiter emails automatically.</span>
+      </div>
+    `;
+    return;
+  }
+
+  const contacts = Array.isArray(data.contacts) ? data.contacts : [];
+  if (!contacts.length) {
+    liveRoot.innerHTML = `<div class="contact-live-notice"><span>${escapeHtml(data.message || 'No public recruiting contacts returned for this company yet.')}</span></div>`;
+    return;
+  }
+
+  const rowsHtml = contacts
+    .map((c) => {
+      const firstName = String(c.name || '').split(/\s+/)[0];
+      const personalBody = firstName && firstName !== 'Recruiting'
+        ? baseDrafts.emailBody.replace(/^Hi [^,\n]+,/, `Hi ${firstName},`)
+        : baseDrafts.emailBody;
+      const mailto = c.email ? buildMailtoHref(c.email, baseDrafts.subject, personalBody) : '';
+      const confText = c.confidence ? `${c.confidence}%` : '';
+      const badgeCls = c.verified ? 'verified' : 'suggested';
+      const badgeText = c.verified ? `Verified${confText ? ` · ${confText}` : ''}` : (c.provider || 'Match');
+      const safeLinkedin = isValidHttpUrl(c.linkedin) ? c.linkedin : '';
+
+      return `
+        <div class="contact-row">
+          <div class="contact-email-wrap">
+            <div class="contact-person-head">
+              <strong class="contact-person-name">${escapeHtml(c.name || 'Recruiting Contact')}</strong>
+              <span class="contact-confidence ${badgeCls}">${escapeHtml(badgeText)}</span>
+            </div>
+            <span class="contact-tag">${escapeHtml(c.title || 'Recruiting / HR')} · ${escapeHtml(c.provider || 'Live')}</span>
+            ${c.email ? `<a class="contact-email" href="${escapeHtml(mailto)}">${escapeHtml(c.email)}</a>` : ''}
+          </div>
+          <div class="contact-row-actions">
+            ${c.email ? `<button type="button" class="contact-mini-btn btn-copy-contact-email" data-email="${escapeHtml(c.email)}">Copy</button>` : ''}
+            ${c.email ? `<a class="contact-mini-btn primary-mini" href="${escapeHtml(mailto)}">Email ↗</a>` : ''}
+            ${safeLinkedin ? `<a class="contact-mini-btn" href="${escapeHtml(safeLinkedin)}" target="_blank" rel="noopener noreferrer">LinkedIn ↗</a>` : ''}
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  const patternHtml = data.pattern && data.domain
+    ? `<div class="contact-pattern-note">Detected company email format: <strong>${escapeHtml(data.pattern)}@${escapeHtml(data.domain)}</strong></div>`
+    : '';
+
+  liveRoot.innerHTML = `
+    <div class="contact-live-head">
+      <span class="contact-live-label">Live Enriched Contacts${data.cached ? ' (cached)' : ''}</span>
+      <span class="contact-tag">${escapeHtml((data.usedProviders || []).join(' + '))}</span>
+    </div>
+    <div class="contact-list">${rowsHtml}</div>
+    ${patternHtml}
+  `;
+
+  liveRoot.querySelectorAll('.btn-copy-contact-email').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      navigator.clipboard?.writeText(btn.dataset.email || '');
+      showToast(`Copied ${btn.dataset.email}`, 'success');
+    });
+  });
+}
+
+function renderJobContactCard(container, job) {
+  if (!container || !job) return;
+  const info = extractJobContacts(job);
+  const drafts = buildOutreachDrafts(job, info);
+  const emails = info.verifiedEmails.length ? info.verifiedEmails : info.suggestedEmails;
+  const lookupCacheKey = `${(info.domain || job.company || '').toLowerCase()}|${(job.role_category || '').toLowerCase()}`;
+  const cachedLookup = state.contactLookupCache.get(lookupCacheKey) || null;
+
+  const statusPill = info.verifiedEmails.length
+    ? '<span class="contact-status-pill verified">Verified in job post</span>'
+    : cachedLookup?.contacts?.length
+      ? '<span class="contact-status-pill verified">Live contacts found</span>'
+      : info.suggestedEmails.length
+        ? '<span class="contact-status-pill suggested">Not in post · Typical inbox</span>'
+        : '<span class="contact-status-pill finder">Direct LinkedIn lookup</span>';
+
+  const clueParts = [];
+  if (info.namedContact) clueParts.push(`<strong>Mentioned contact:</strong> ${escapeHtml(info.namedContact)}`);
+  if (info.reportingTo) clueParts.push(`<strong>Reports to:</strong> ${escapeHtml(info.reportingTo)}`);
+  if (!info.verifiedEmails.length && !cachedLookup?.contacts?.length) {
+    clueParts.push(
+      info.suggestedEmails.length
+        ? `No personal HR email was published in this listing. Try live lookup below, use common inboxes for <strong>${escapeHtml(info.domain)}</strong> (unverified), or find the recruiter directly on LinkedIn.`
+        : `Most employer ATS boards hide individual HR emails to prevent spam. Use Live HR Lookup or the targeted LinkedIn buttons below to reach the recruiter or hiring manager directly.`
+    );
+  }
+
+  const emailRowsHtml = emails
+    .map((item) => {
+      const mailto = buildMailtoHref(item.email, drafts.subject, drafts.emailBody);
+      return `
+        <div class="contact-row">
+          <div class="contact-email-wrap">
+            <a class="contact-email" href="${escapeHtml(mailto)}">${escapeHtml(item.email)}</a>
+            <span class="contact-tag">${escapeHtml(item.label)}</span>
+          </div>
+          <div class="contact-row-actions">
+            <button type="button" class="contact-mini-btn btn-copy-contact-email" data-email="${escapeHtml(item.email)}">Copy</button>
+            <a class="contact-mini-btn primary-mini" href="${escapeHtml(mailto)}">Draft Email ↗</a>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  container.innerHTML = `
+    <div class="contact-head">
+      <span class="contact-title">Direct Recruiter &amp; Manager Outreach</span>
+      ${statusPill}
+    </div>
+    <div class="contact-live-bar">
+      <button type="button" class="contact-live-btn" data-live-lookup="1">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>
+        <span>${cachedLookup?.contacts?.length ? 'Refresh Verified HR Emails' : 'Find Verified HR & Manager Emails'}</span>
+      </button>
+    </div>
+    <div class="contact-live-panel hidden"></div>
+    ${emailRowsHtml ? `<div class="contact-list">${emailRowsHtml}</div>` : ''}
+    ${clueParts.length ? `<div class="contact-clue">${clueParts.join(' · ')}</div>` : ''}
+    <div class="contact-finders">
+      <a class="contact-mini-btn" href="${escapeHtml(info.linkedinRecruiterUrl)}" target="_blank" rel="noopener noreferrer">Find HR / Recruiter on LinkedIn ↗</a>
+      <a class="contact-mini-btn" href="${escapeHtml(info.linkedinManagerUrl)}" target="_blank" rel="noopener noreferrer">Find ${info.namedContact ? escapeHtml(info.namedContact) : 'Hiring Manager'} on LinkedIn ↗</a>
+    </div>
+    <details class="contact-pitch-box">
+      <summary class="contact-pitch-summary">
+        <span>Ready-to-Send Outreach Message</span>
+        <span class="muted small">Email &amp; LinkedIn ▾</span>
+      </summary>
+      <div class="contact-pitch-body">
+        <div class="contact-pitch-tabs">
+          <div class="cv-mode-toggle" role="group" aria-label="Outreach template format">
+            <button type="button" class="cv-mode-btn active" data-pitch-mode="email">Cold Email</button>
+            <button type="button" class="cv-mode-btn" data-pitch-mode="linkedin">LinkedIn Note</button>
+          </div>
+          <button type="button" class="contact-mini-btn primary-mini btn-copy-pitch">Copy Message</button>
+        </div>
+        <pre class="contact-pitch-text"></pre>
+      </div>
+    </details>
+  `;
+
+  const livePanel = container.querySelector('.contact-live-panel');
+  const lookupBtn = container.querySelector('[data-live-lookup]');
+  if (cachedLookup) {
+    renderLiveLookupResults(livePanel, cachedLookup, job, drafts);
+  }
+
+  lookupBtn?.addEventListener('click', async () => {
+    const labelSpan = lookupBtn.querySelector('span');
+    lookupBtn.disabled = true;
+    if (labelSpan) labelSpan.textContent = 'Searching Hunter / Apollo...';
+    try {
+      const res = await api('/api/contacts/lookup', {
+        method: 'POST',
+        body: JSON.stringify({
+          company: job.company || '',
+          domain: info.domain || '',
+          role_title: job.title || '',
+          role_category: job.role_category || ''
+        })
+      });
+      state.contactLookupCache.set(lookupCacheKey, res);
+      renderLiveLookupResults(livePanel, res, job, drafts);
+      if (res.configured && res.contacts?.length) {
+        showToast(`Found ${res.contacts.length} verified contact${res.contacts.length > 1 ? 's' : ''}`, 'success');
+      }
+      if (labelSpan) {
+        labelSpan.textContent = res.contacts?.length ? 'Refresh Verified HR Emails' : 'Find Verified HR & Manager Emails';
+      }
+    } catch (err) {
+      showToast(err.message || 'Could not complete live contact lookup');
+      if (labelSpan) labelSpan.textContent = 'Find Verified HR & Manager Emails';
+    } finally {
+      lookupBtn.disabled = false;
+    }
+  });
+
+  const emailFullText = `Subject: ${drafts.subject}\n\n${drafts.emailBody}`;
+  let activePitchMode = 'email';
+  const pitchPre = container.querySelector('.contact-pitch-text');
+  if (pitchPre) pitchPre.textContent = emailFullText;
+
+  container.querySelectorAll('.btn-copy-contact-email').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      navigator.clipboard?.writeText(btn.dataset.email || '');
+      showToast(`Copied ${btn.dataset.email}`, 'success');
+    });
+  });
+
+  container.querySelectorAll('[data-pitch-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activePitchMode = btn.dataset.pitchMode === 'linkedin' ? 'linkedin' : 'email';
+      container.querySelectorAll('[data-pitch-mode]').forEach((b) => b.classList.toggle('active', b === btn));
+      if (pitchPre) {
+        pitchPre.textContent = activePitchMode === 'linkedin' ? drafts.linkedinNote : emailFullText;
+      }
+    });
+  });
+
+  container.querySelector('.btn-copy-pitch')?.addEventListener('click', () => {
+    const text = activePitchMode === 'linkedin' ? drafts.linkedinNote : emailFullText;
+    navigator.clipboard?.writeText(text);
+    showToast(activePitchMode === 'linkedin' ? 'LinkedIn note copied' : 'Outreach email copied', 'success');
+  });
 }
 
 function parseUkAnnualSalary(job) {
@@ -2754,16 +3355,31 @@ async function openStudio(jobId, regenerate = false) {
     $('studioJobDesc').textContent = (cleanPlainText(pkg.job.description) || 'Full job specification available via employer portal.').slice(0, 420);
 
     const matchedSkills = pkg.match?.matchedSkills || [];
+    const missingSkills = pkg.match?.missingSkills || [];
     $('studioMatchedKeywords').innerHTML = matchedSkills.length
       ? matchedSkills.map((k) => `<span class="badge visa-ok">✓ ${escapeHtml(k)}</span>`).join('')
       : '<span class="muted small">Add skills in My CV & Profile to highlight keyword matches here.</span>';
+    renderJobContactCard($('studioContactCard'), { ...pkg.job, match: pkg.match });
+
+    const totalSkills = matchedSkills.length + missingSkills.length;
+    const atsPct = totalSkills > 0
+      ? Math.round((matchedSkills.length / totalSkills) * 100)
+      : Math.max(0, Math.min(100, Number(pkg.match?.score || 0)));
+    if ($('studioAtsPct')) {
+      $('studioAtsPct').textContent = totalSkills > 0
+        ? `${atsPct}% · ${matchedSkills.length}/${totalSkills} skills`
+        : `${atsPct}% match`;
+    }
+    if ($('studioAtsFill')) {
+      $('studioAtsFill').style.width = `${atsPct}%`;
+    }
 
     $('appStatus').value = existing?.status || preparedApp.status || 'Ready to Apply';
     syncCustomSelect($('appStatus'));
     $('appDeadline').value = existing?.deadline || pkg.job.closing_date || '';
     $('appNotes').value = existing?.notes || '';
     $('appCoverLetter').value = existing?.cover_letter || preparedApp.cover_letter || '';
-    $('cvPreviewFrame').srcdoc = state.activeCvHtml;
+    renderStudioCvPreview();
 
     renderScreeningAnswers($('screeningAnswersList'), preparedApp.screening_answers || []);
     state.activeInterviewPrep = pkg.interviewPrep || null;
@@ -2852,6 +3468,27 @@ function formatInterviewPrepText(prep) {
   return lines.join('\n');
 }
 
+function getRenderedCvHtml() {
+  const html = state.activeCvHtml || '';
+  if (!html || state.cvPreviewMode !== 'clean') return html;
+  const cleanCss = '<style id="dj-clean-print">mark.kw-hit{background:transparent!important;color:inherit!important;padding:0!important;font-weight:inherit!important;border-radius:0!important;}</style>';
+  return html.includes('</head>') ? html.replace('</head>', `${cleanCss}</head>`) : `${cleanCss}${html}`;
+}
+
+function renderStudioCvPreview() {
+  const frame = $('cvPreviewFrame');
+  if (frame) frame.srcdoc = getRenderedCvHtml();
+  const hint = $('cvPreviewHint');
+  if (hint) {
+    hint.textContent = state.cvPreviewMode === 'clean'
+      ? 'Clean recruiter-ready layout (keyword highlights hidden)'
+      : 'Matching job keywords highlighted in gold';
+  }
+  document.querySelectorAll('#cvHighlightToggle .cv-mode-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.cvMode === state.cvPreviewMode);
+  });
+}
+
 async function saveActiveApplication(overrideStatus = null) {
   if (!state.activeStudioJobId) return;
   if (!(await requireSignIn('save your tailored application'))) return;
@@ -2871,6 +3508,7 @@ async function saveActiveApplication(overrideStatus = null) {
     await loadApplications();
     updateDawnProgress();
     showToast(`Saved (${status})`, 'success');
+    launchMilestoneCelebration(status);
   } catch (err) {
     handleCloudError(err, 'Could not save application');
   }
@@ -3075,7 +3713,7 @@ function renderTrackerTable(filteredApps) {
     upgradeSelect(sel, true);
     sel.addEventListener('change', async () => {
       await setJobStatus(sel.dataset.jobId, sel.value, { toast: `Moved to ${sel.value}` });
-      if (sel.value === 'Offer') launchOfferCelebration();
+      launchMilestoneCelebration(sel.value);
     });
   });
 
@@ -3198,7 +3836,9 @@ function renderTrackerBoard(apps) {
       e.preventDefault();
       col.classList.add('drag-over');
     });
-    col.addEventListener('dragleave', () => col.classList.remove('drag-over'));
+    col.addEventListener('dragleave', (e) => {
+      if (!col.contains(e.relatedTarget)) col.classList.remove('drag-over');
+    });
     col.addEventListener('drop', async (e) => {
       e.preventDefault();
       col.classList.remove('drag-over');
@@ -3207,15 +3847,101 @@ function renderTrackerBoard(apps) {
       const movedId = state.dragJobId;
       state.dragJobId = null;
       await setJobStatus(movedId, newStage, { toast: `Moved to ${newStage}` });
-      if (newStage === 'Offer') {
-        launchOfferCelebration();
-        showToast('Congratulations on the Offer!', 'success');
-      }
+      launchMilestoneCelebration(newStage);
+    });
+  });
+}
+
+function launchMilestoneCelebration(stage) {
+  if (stage === 'Offer') {
+    launchOfferCelebration();
+    showToast('Congratulations on the Offer!', 'success', { withLogo: true });
+  } else if (stage === 'Interview') {
+    launchConfetti();
+    showToast('Interview stage unlocked! Check Apply Studio for your STAR prep pack.', 'success', { withLogo: true });
+  }
+}
+
+function renderCareerMomentum(apps) {
+  const root = $('careerMomentumCard');
+  if (!root) return;
+
+  const milestones = [
+    { key: 'Saved', label: 'Saved', filter: 'Saved', statuses: ['Saved', 'Ready to Apply'] },
+    { key: 'Applied', label: 'Applied', filter: 'Applied', statuses: ['Applied'] },
+    { key: 'OA', label: 'OA / Test', filter: 'Assessment / OA', statuses: ['Assessment / OA'] },
+    { key: 'Interview', label: 'Interview', filter: 'Interview', statuses: ['Interview'] },
+    { key: 'Offer', label: 'Offer', filter: 'Offer', statuses: ['Offer'] }
+  ];
+
+  const counts = milestones.map((m) => apps.filter((a) => m.statuses.includes(a.status)).length);
+  let furthestIdx = -1;
+  counts.forEach((c, idx) => {
+    if (c > 0) furthestIdx = idx;
+  });
+
+  const fillPct = furthestIdx < 0 ? 0 : Math.max(10, Math.round((furthestIdx / (milestones.length - 1)) * 100));
+  const planeLeft = furthestIdx < 0 ? 3 : Math.min(97, Math.max(10, fillPct));
+
+  let summary = 'Save or apply to your first UK role to launch your career flight path.';
+  if (counts[4] > 0) {
+    summary = `${counts[4]} offer${counts[4] > 1 ? 's' : ''} landed — incredible finish!`;
+  } else if (counts[3] > 0) {
+    summary = `${counts[3]} interview${counts[3] > 1 ? 's' : ''} active — use Apply Studio to review tailored STAR answers.`;
+  } else if (counts[2] > 0) {
+    summary = `${counts[2]} online assessment${counts[2] > 1 ? 's' : ''} in progress — you're moving through the funnel.`;
+  } else if (counts[1] > 0) {
+    summary = `${counts[1]} application${counts[1] > 1 ? 's' : ''} sent — aim for steady weekly momentum.`;
+  } else if (counts[0] > 0) {
+    summary = `${counts[0]} role${counts[0] > 1 ? 's' : ''} shortlisted — open Apply Studio to tailor and submit.`;
+  }
+
+  root.innerHTML = `
+    <div class="mom-head">
+      <h3 class="mom-title">Career Momentum</h3>
+      <span class="mom-summary">${escapeHtml(summary)}</span>
+    </div>
+    <div class="mom-rail-wrap">
+      <div class="mom-rail">
+        <div class="mom-rail-fill" style="width:${fillPct}%"></div>
+        <span class="mom-plane" style="left:${planeLeft}%" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <path d="M21 3L3 10.6l6.7 2.8L12.5 20L21 3z" fill="url(#momPlaneGrad)" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round"/>
+            <defs>
+              <linearGradient id="momPlaneGrad" x1="3" y1="3" x2="21" y2="20" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#6C73E0"/>
+                <stop offset="1" stop-color="#E9B85A"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </span>
+      </div>
+      <div class="mom-steps">
+        ${milestones.map((m, idx) => {
+          const reached = furthestIdx >= idx;
+          const current = furthestIdx === idx;
+          return `
+            <button type="button" class="mom-step${reached ? ' reached' : ''}${current ? ' current' : ''}" data-mom-filter="${escapeHtml(m.filter)}" style="background:none;border:0;cursor:pointer;padding:2px 4px;">
+              <span class="mom-step-count">${counts[idx]}</span>
+              <span class="mom-step-lbl">${escapeHtml(m.label)}</span>
+            </button>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  `;
+
+  root.querySelectorAll('.mom-step').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.momFilter;
+      state.trackerFilter = state.trackerFilter === target ? 'All' : target;
+      renderTracker();
     });
   });
 }
 
 function renderTracker() {
+  renderCareerMomentum(state.applications);
   renderTrackerKpis(state.applications);
   const filter = state.trackerFilter;
   const filtered = filter === 'All' ? state.applications : state.applications.filter((a) => a.status === filter);
@@ -4290,11 +5016,11 @@ function wireEvents() {
   $('btnSaveApplication').addEventListener('click', () => saveActiveApplication());
   $('btnStudioApplyNow').addEventListener('click', () => {
     const btn = $('btnStudioApplyNow');
-    const url = $('studioApplyLink').href;
+    const rawHref = $('studioApplyLink').getAttribute('href') || '';
     const job =
       state.jobs.find((j) => j.id === state.activeStudioJobId) ||
       state.heroJobs.find((j) => j.id === state.activeStudioJobId) ||
-      { id: state.activeStudioJobId, company: $('studioJobMeta').textContent.split('·')[0].trim(), apply_url: url };
+      { id: state.activeStudioJobId, company: $('studioJobMeta').textContent.split('·')[0].trim(), apply_url: rawHref };
     triggerPaperPlaneApply({
       job,
       sourceEl: btn,
@@ -4309,8 +5035,14 @@ function wireEvents() {
     navigator.clipboard?.writeText($('appCoverLetter').value);
     showToast('Cover letter copied', 'success');
   });
-  $('btnPrintCv').addEventListener('click', () => printHtmlDocument(state.activeCvHtml));
-  $('btnDownloadCvHtml').addEventListener('click', () => downloadHtmlFile('DreamJob_Tailored_CV.html', state.activeCvHtml));
+  $('btnPrintCv').addEventListener('click', () => printHtmlDocument(getRenderedCvHtml()));
+  $('btnDownloadCvHtml').addEventListener('click', () => downloadHtmlFile('DreamJob_Tailored_CV.html', getRenderedCvHtml()));
+  document.querySelectorAll('#cvHighlightToggle .cv-mode-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.cvPreviewMode = btn.dataset.cvMode === 'clean' ? 'clean' : 'highlight';
+      renderStudioCvPreview();
+    });
+  });
 
   // Quick Apply Modal
   $('btnCloseApplyModal').addEventListener('click', () => $('applyModal').classList.add('hidden'));
@@ -4556,6 +5288,13 @@ function wireEvents() {
 
   // Global keyboard shortcuts
   document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      const modal = $('cmdPaletteModal');
+      if (modal?.classList.contains('hidden')) openCommandPalette();
+      else closeCommandPalette();
+      return;
+    }
     if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
       e.preventDefault();
       if ($('tab-discover').classList.contains('active')) {
@@ -4564,6 +5303,7 @@ function wireEvents() {
       }
     }
     if (e.key === 'Escape') {
+      closeCommandPalette();
       closeDrawer();
       closeVisaPopover();
       closeAllCustomSelects();
@@ -4572,6 +5312,270 @@ function wireEvents() {
       $('applyModal')?.classList.add('hidden');
       $('importModal')?.classList.add('hidden');
       $('privacyModal')?.classList.add('hidden');
+    }
+  });
+}
+
+// ==========================================
+// SPOTLIGHT COMMAND BAR (⌘K / Ctrl+K)
+// ==========================================
+
+let cmdPaletteItems = [];
+let cmdPaletteActiveIdx = 0;
+
+function closeCommandPalette() {
+  const modal = $('cmdPaletteModal');
+  if (modal) modal.classList.add('hidden');
+}
+
+function getTopMatchedJob() {
+  const pool = [...(state.jobs || []), ...(state.heroJobs || [])];
+  if (!pool.length) return null;
+  return pool.reduce((best, cur) => ((cur.match?.score || 0) > (best.match?.score || 0) ? cur : best), pool[0]);
+}
+
+function buildCommandPaletteItems(query = '') {
+  const q = String(query || '').trim().toLowerCase();
+  const topJob = getTopMatchedJob();
+  const cityCounts = state.lastJobsData?.cityCounts || {};
+  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+
+  const actions = [
+    ...(topJob
+      ? [{
+          group: 'Quick Actions',
+          title: `Open Top Match in Apply Studio`,
+          sub: `${topJob.title} · ${topJob.company}`,
+          tag: `${topJob.match?.score || 0}% match`,
+          keywords: `top match studio tailor cv ${topJob.title} ${topJob.company}`,
+          run: () => openStudio(topJob.id)
+        }]
+      : []),
+    {
+      group: 'Quick Actions',
+      title: 'Filter Visa Sponsored UK Roles',
+      sub: 'Show Likely Sponsors roles across the UK',
+      tag: 'Visa',
+      keywords: 'visa sponsor skilled worker sponsorship filter',
+      run: () => {
+        switchTab('discover');
+        $('fVisa').value = 'Likely Sponsors';
+        syncCustomSelect($('fVisa'));
+        syncQuickFilterUi();
+        state.pageLimit = 60;
+        loadJobs(true);
+        showToast('Filtered to Likely Sponsors', 'success');
+      }
+    },
+    {
+      group: 'Quick Actions',
+      title: 'Upload / Drop CV to Re-Rank Jobs',
+      sub: 'Parse PDF, DOCX, or TXT and score all roles live',
+      tag: 'CV',
+      keywords: 'upload drop cv resume parse score re-rank',
+      run: () => $('quickCvFileInput')?.click()
+    },
+    {
+      group: 'Quick Actions',
+      title: 'Open UK Opportunity Map',
+      sub: 'Explore interactive city pins, rent & salary insights',
+      tag: 'Map',
+      keywords: 'map uk cities salary rent living vibe',
+      run: () => {
+        switchTab('discover');
+        setViewMode('map');
+        $('discoverJobsAnchor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    },
+    {
+      group: 'Quick Actions',
+      title: isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode',
+      sub: 'Toggle DreamJob color theme instantly',
+      tag: 'Theme',
+      keywords: 'dark light mode theme appearance',
+      run: () => {
+        const next = isDark ? 'light' : 'dark';
+        applyTheme(next);
+        showToast(`Switched to ${next} mode`);
+      }
+    },
+    {
+      group: 'Quick Actions',
+      title: 'Sync Live UK Company Boards',
+      sub: 'Pull fresh graduate & tech openings now',
+      tag: 'Sync',
+      keywords: 'sync refresh fetch live jobs boards',
+      run: () => $('btnSyncNow')?.click()
+    }
+  ];
+
+  const tabs = [
+    { id: 'discover', title: 'Browse Jobs', sub: 'Search UK grad, intern & tech roles', tag: 'Tab' },
+    { id: 'studio', title: 'Apply Studio', sub: 'Tailored CV, cover letter & STAR interview prep', tag: 'Tab' },
+    { id: 'tracker', title: 'My Applications', sub: 'Career momentum, deadlines & Kanban board', tag: 'Tab' },
+    { id: 'profile', title: 'My CV & Profile', sub: 'Edit skills, experience, projects & visa status', tag: 'Tab' }
+  ].map((t) => ({
+    group: 'Navigate',
+    title: t.title,
+    sub: t.sub,
+    tag: t.tag,
+    keywords: `${t.title} ${t.sub} ${t.id}`,
+    run: () => switchTab(t.id)
+  }));
+
+  const cities = UK_MAP_PINS.map((pin) => {
+    const count = cityCounts[pin.city] || 0;
+    const prof = UK_CITY_PROFILES[pin.city];
+    return {
+      group: 'UK Cities',
+      title: `Jump to ${pin.city}`,
+      sub: prof ? `Grad ${prof.gradSalary} · Rent ${prof.avgRent}` : `Filter roles in ${pin.city}`,
+      tag: count > 0 ? `${count} roles` : 'City',
+      keywords: `city uk ${pin.city} location`,
+      run: () => {
+        switchTab('discover');
+        state.mapCity = pin.city;
+        $('fLocation').value = pin.city;
+        syncQuickFilterUi();
+        state.pageLimit = 60;
+        loadJobs(true);
+        showToast(`Showing UK roles in ${pin.city}`, 'success');
+      }
+    };
+  });
+
+  const allRoles = (state.jobs || [])
+    .filter((j) => !isClientJobExpired(j))
+    .filter((j) => {
+      if (!q) return true;
+      const hay = `${j.title} ${j.company} ${j.location} ${j.role_category || ''}`.toLowerCase();
+      return hay.includes(q);
+    })
+    .slice(0, q ? 6 : 3)
+    .map((j) => ({
+      group: q ? 'Matching Roles' : 'Top Live Roles',
+      title: j.title,
+      sub: `${j.company} · ${extractCityLabel(j.location)}`,
+      tag: `${j.match?.score || 0}%`,
+      keywords: `${j.title} ${j.company} ${j.location}`,
+      run: () => openDrawer(j.id)
+    }));
+
+  const filterMatch = (item) => {
+    if (!q) return true;
+    const hay = `${item.title} ${item.sub} ${item.keywords || ''}`.toLowerCase();
+    return q.split(/\s+/).every((part) => hay.includes(part));
+  };
+
+  return [
+    ...actions.filter(filterMatch),
+    ...cities.filter(filterMatch).slice(0, q ? 8 : 4),
+    ...allRoles,
+    ...tabs.filter(filterMatch)
+  ];
+}
+
+function renderCommandPaletteList(query = '') {
+  const list = $('cmdPaletteList');
+  if (!list) return;
+  cmdPaletteItems = buildCommandPaletteItems(query);
+  cmdPaletteActiveIdx = 0;
+
+  if (!cmdPaletteItems.length) {
+    list.innerHTML = `<div class="cmd-empty">No matching actions, cities, or roles for "${escapeHtml(query)}".</div>`;
+    return;
+  }
+
+  let html = '';
+  let lastGroup = '';
+  cmdPaletteItems.forEach((item, idx) => {
+    if (item.group !== lastGroup) {
+      lastGroup = item.group;
+      html += `<div class="cmd-group-label">${escapeHtml(item.group)}</div>`;
+    }
+    html += `
+      <button type="button" class="cmd-item${idx === 0 ? ' is-active' : ''}" role="option" aria-selected="${idx === 0 ? 'true' : 'false'}" data-cmd-idx="${idx}">
+        <span class="cmd-item-main">
+          <span class="cmd-item-title">${escapeHtml(item.title)}</span>
+          <span class="cmd-item-sub">${escapeHtml(item.sub)}</span>
+        </span>
+        <span class="cmd-item-tag">${escapeHtml(item.tag)}</span>
+      </button>
+    `;
+  });
+  list.innerHTML = html;
+
+  list.querySelectorAll('.cmd-item').forEach((btn) => {
+    btn.addEventListener('mouseenter', () => {
+      setCommandPaletteActive(Number(btn.dataset.cmdIdx));
+    });
+    btn.addEventListener('click', () => {
+      executeCommandPaletteItem(Number(btn.dataset.cmdIdx));
+    });
+  });
+}
+
+function setCommandPaletteActive(idx) {
+  const list = $('cmdPaletteList');
+  if (!list || !cmdPaletteItems.length) return;
+  cmdPaletteActiveIdx = (idx + cmdPaletteItems.length) % cmdPaletteItems.length;
+  list.querySelectorAll('.cmd-item').forEach((el, i) => {
+    const active = i === cmdPaletteActiveIdx;
+    el.classList.toggle('is-active', active);
+    el.setAttribute('aria-selected', active ? 'true' : 'false');
+    if (active) el.scrollIntoView({ block: 'nearest' });
+  });
+}
+
+function executeCommandPaletteItem(idx) {
+  const item = cmdPaletteItems[idx];
+  if (!item) return;
+  closeCommandPalette();
+  item.run();
+}
+
+function openCommandPalette() {
+  const modal = $('cmdPaletteModal');
+  const input = $('cmdPaletteInput');
+  if (!modal || !input) return;
+  modal.classList.remove('hidden');
+  input.value = '';
+  renderCommandPaletteList('');
+  requestAnimationFrame(() => input.focus());
+}
+
+function initCommandPalette() {
+  const isMac = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
+  const kbd = $('cmdKbdHint');
+  if (kbd) kbd.textContent = isMac ? '⌘K' : 'Ctrl K';
+
+  $('btnOpenCmdPalette')?.addEventListener('click', openCommandPalette);
+
+  const modal = $('cmdPaletteModal');
+  const input = $('cmdPaletteInput');
+  if (!modal || !input) return;
+
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) closeCommandPalette();
+  });
+
+  input.addEventListener('input', () => {
+    renderCommandPaletteList(input.value);
+  });
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setCommandPaletteActive(cmdPaletteActiveIdx + 1);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setCommandPaletteActive(cmdPaletteActiveIdx - 1);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      executeCommandPaletteItem(cmdPaletteActiveIdx);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      closeCommandPalette();
     }
   });
 }
@@ -4667,6 +5671,7 @@ window.addEventListener('dreamjob:auth-changed', async (e) => {
   initCvDropzone();
   initGlobalCvDrop();
   initProfileAutoBind();
+  initCommandPalette();
   wireEvents();
   requestAnimationFrame(updateTabIndicator);
   if (document.fonts && document.fonts.ready) {
@@ -4701,16 +5706,17 @@ window.addEventListener('dreamjob:auth-changed', async (e) => {
   }
   initAutoExpiryRefresh();
 
-  // On fresh ephemeral serverless containers, populate live boards asynchronously with subtle progress feedback
-  if ((state.totalDbRoles ?? state.jobs.length) <= 12 && !sessionStorage.getItem('dreamjob_live_bootstrapped')) {
-    sessionStorage.setItem('dreamjob_live_bootstrapped', '1');
+  // On fresh or restarted containers where only starter jobs are present, always fetch live UK boards
+  if ((state.totalDbRoles ?? state.jobs.length) <= 12 && !state.liveBootstrapAttempted) {
+    state.liveBootstrapAttempted = true;
     setJobsLoadingBar(true);
-    showSyncingBanner('Loading additional live UK company roles...');
+    showSyncingBanner('Loading fresh UK roles from live company boards...');
     api('/api/jobs/sync', {
       method: 'POST',
       body: JSON.stringify({
         sources: ['boards', 'arbeitnow', 'remotive', 'github_uk'],
-        location: 'London'
+        location: 'London',
+        auto: true
       })
     })
       .then(async (res) => {
@@ -4718,7 +5724,7 @@ window.addEventListener('dreamjob:auth-changed', async (e) => {
         const banner = $('syncStatusBanner');
         if (banner && res?.totalUpserted) {
           banner.className = 'banner banner-success';
-          banner.textContent = `Loaded ${res.totalUpserted} fresh UK roles from live boards`;
+          banner.textContent = `Loaded ${res.totalUpserted.toLocaleString()} fresh roles from live boards`;
           setTimeout(() => banner.classList.add('hidden'), 4200);
         } else {
           banner?.classList.add('hidden');

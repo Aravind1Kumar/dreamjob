@@ -7,6 +7,7 @@ import { scoreJob, inferLevel, inferRoleCategory, inferWorkMode, inferCountry, i
 import { syncLiveSources, insertCustomJob, getSeedFallbackJobs, validateApplyUrl, revalidateJobLinks, deduplicateJobsInDb, dedupeJobList } from './src/sources.js';
 import { buildApplicationPackage } from './src/tailor.js';
 import { parseCvContent } from './src/cvParser.js';
+import { lookupCompanyContacts, getContactProviderStatus } from './src/contacts.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -182,7 +183,7 @@ export function buildHeroJobs(scoredActiveJobs, maxCount = 3) {
   return picked.map(({ _heroRank, ...rest }) => rest);
 }
 
-export function createRequestHandler({ dbPath, linkFetcher = fetch } = {}) {
+export function createRequestHandler({ dbPath, linkFetcher = fetch, contactFetcher = fetch, contactEnv = process.env } = {}) {
   const db = initDb(dbPath);
 
   // Keep starter roles up to date on startup without disturbing user applications or synced/custom jobs
@@ -273,6 +274,31 @@ export function createRequestHandler({ dbPath, linkFetcher = fetch } = {}) {
           boards: db.prepare('SELECT COUNT(*) AS c FROM ats_boards WHERE enabled = 1').get().c
         };
         return sendJson(res, 200, { ok: true, counts });
+      }
+
+      if (pathname === '/api/contacts/status' && req.method === 'GET') {
+        return sendJson(res, 200, getContactProviderStatus(contactEnv));
+      }
+
+      if (pathname === '/api/contacts/lookup' && req.method === 'POST') {
+        const body = await readBody(req);
+        const forwarded = String(req.headers?.['x-forwarded-for'] || '').split(',')[0].trim();
+        const clientKey = forwarded || req.socket?.remoteAddress || 'global';
+        try {
+          const result = await lookupCompanyContacts(
+            {
+              company: body.company || '',
+              domain: body.domain || '',
+              role_title: body.role_title || '',
+              role_category: body.role_category || ''
+            },
+            { env: contactEnv, fetchImpl: contactFetcher, clientKey }
+          );
+          return sendJson(res, 200, result);
+        } catch (err) {
+          const code = Number(err.statusCode) || 500;
+          return sendJson(res, code, { error: err.message || 'Contact lookup failed' });
+        }
       }
 
       if (pathname === '/api/profile' && req.method === 'GET') {
@@ -377,15 +403,16 @@ export function createRequestHandler({ dbPath, linkFetcher = fetch } = {}) {
       }
 
       if (pathname === '/api/jobs/sync' && req.method === 'POST') {
+        const body = await readBody(req);
         const clientIp = String(req.headers?.['x-forwarded-for'] || req.socket?.remoteAddress || 'local').split(',')[0].trim();
         const now = Date.now();
         const lastTs = lastSyncByIp.get(clientIp) || 0;
-        if (process.env.NODE_ENV !== 'test' && now - lastTs < 15000) {
-          const waitSec = Math.ceil((15000 - (now - lastTs)) / 1000);
+        const cooldownMs = 4000;
+        if (process.env.NODE_ENV !== 'test' && !body.auto && now - lastTs < cooldownMs) {
+          const waitSec = Math.ceil((cooldownMs - (now - lastTs)) / 1000);
           return sendJson(res, 429, { error: `Live sync recently ran. Please wait ${waitSec}s before syncing again.` });
         }
         lastSyncByIp.set(clientIp, now);
-        const body = await readBody(req);
         const settings = getSettings(db);
         const result = await syncLiveSources(db, settings, body);
         return sendJson(res, 200, result);
@@ -775,7 +802,8 @@ export function createRequestHandler({ dbPath, linkFetcher = fetch } = {}) {
       // --- Static Frontend ---
       const safePath = pathname === '/' ? '/index.html' : pathname;
       const fullPath = path.resolve(PUBLIC_DIR, `.${safePath}`);
-      if (!fullPath.startsWith(PUBLIC_DIR) || !fs.existsSync(fullPath) || fs.statSync(fullPath).isDirectory()) {
+      const withinPublic = fullPath === PUBLIC_DIR || fullPath.startsWith(PUBLIC_DIR + path.sep);
+      if (!withinPublic || !fs.existsSync(fullPath) || fs.statSync(fullPath).isDirectory()) {
         res.writeHead(404, { 'Content-Type': 'text/plain' });
         return res.end('Not found');
       }
@@ -808,8 +836,8 @@ export function createRequestHandler({ dbPath, linkFetcher = fetch } = {}) {
   return handleRequest;
 }
 
-export function createAppServer({ dbPath, port = Number(process.env.PORT) || 3000, host = process.env.HOST || '0.0.0.0', linkFetcher = fetch } = {}) {
-  const handleRequest = createRequestHandler({ dbPath, linkFetcher });
+export function createAppServer({ dbPath, port = Number(process.env.PORT) || 3000, host = process.env.HOST || '0.0.0.0', linkFetcher = fetch, contactFetcher = fetch, contactEnv = process.env } = {}) {
+  const handleRequest = createRequestHandler({ dbPath, linkFetcher, contactFetcher, contactEnv });
   const server = http.createServer(handleRequest);
   let maintenanceTimer = null;
 
@@ -823,6 +851,24 @@ export function createAppServer({ dbPath, port = Number(process.env.PORT) || 300
           handleRequest.runMaintenanceCycle(true);
         }, SIX_HOURS_MS);
         maintenanceTimer.unref();
+
+        // Populate live UK job boards immediately on boot in production/dev (skip in ephemeral port:0 unit tests)
+        if (port !== 0 && process.env.NODE_ENV !== 'test') {
+          const activeCount = handleRequest.db.prepare('SELECT COUNT(*) AS c FROM jobs WHERE is_expired = 0').get().c;
+          if (activeCount <= 12) {
+            const settings = getSettings(handleRequest.db);
+            syncLiveSources(handleRequest.db, settings, {
+              sources: ['boards', 'arbeitnow', 'remotive', 'github_uk'],
+              location: 'London'
+            })
+              .then((res) => {
+                console.log(`DreamJob startup sync loaded ${res.totalUpserted} live roles`);
+              })
+              .catch((err) => {
+                console.error('DreamJob startup sync failed:', err.message);
+              });
+          }
+        }
         resolve(server);
       });
     });

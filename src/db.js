@@ -213,28 +213,45 @@ function seedDefaults(db) {
     );
   }
 
+  // Diverse starter set of verified public Greenhouse/Lever boards across Tech, Quant, Fintech, Product & AI
+  const starterBoards = [
+    ['greenhouse', 'monzo', 'Monzo', 'FinTech / Software', 'yes'],
+    ['greenhouse', 'deliveroo', 'Deliveroo', 'Tech / Product', 'yes'],
+    ['greenhouse', 'databricks', 'Databricks', 'Data / AI / Software', 'yes'],
+    ['greenhouse', 'cloudflare', 'Cloudflare', 'Cloud / Security / SWE', 'yes'],
+    ['greenhouse', 'stripe', 'Stripe', 'FinTech / Engineering', 'yes'],
+    ['greenhouse', 'janestreet', 'Jane Street', 'Quant / Trading / SWE', 'yes'],
+    ['greenhouse', 'canonical', 'Canonical', 'Software / Product / Ops', 'yes'],
+    ['greenhouse', 'wise', 'Wise', 'FinTech / Product / Data', 'yes'],
+    ['greenhouse', 'imc', 'IMC Trading', 'Quant / Trading / SWE', 'yes'],
+    ['greenhouse', 'drweng', 'DRW', 'Quant / Systems / SWE', 'yes'],
+    ['greenhouse', 'gocardless', 'GoCardless', 'FinTech / Software', 'yes'],
+    ['greenhouse', 'adyen', 'Adyen', 'FinTech / Engineering', 'yes'],
+    ['greenhouse', 'intercom', 'Intercom', 'Tech / Product / AI', 'yes'],
+    ['greenhouse', 'anthropic', 'Anthropic', 'AI / Research / SWE', 'yes'],
+    ['greenhouse', 'figma', 'Figma', 'Product / Design / SWE', 'yes'],
+    ['lever', 'palantir', 'Palantir', 'Software / Forward Deployed / PM', 'yes']
+  ];
+
+  // Clean up previously dead 404 slugs if migrating an existing DB
+  db.prepare(`
+    DELETE FROM ats_boards
+    WHERE (provider = 'greenhouse' AND slug IN ('g-research', 'starlingbank'))
+       OR (provider = 'lever' AND slug IN ('revolut'))
+  `).run();
+
   const boardCount = db.prepare('SELECT COUNT(*) as c FROM ats_boards').get().c;
+  const insertBoard = db.prepare(`
+    INSERT OR IGNORE INTO ats_boards (provider, slug, company_name, category, sponsors_uk)
+    VALUES (?, ?, ?, ?, ?)
+  `);
   if (boardCount === 0) {
-    // Diverse starter set of public Greenhouse/Lever boards across Tech, Quant, Fintech, Product & Consulting
-    const starterBoards = [
-      ['greenhouse', 'monzo', 'Monzo', 'FinTech / Software', 'yes'],
-      ['greenhouse', 'deliveroo', 'Deliveroo', 'Tech / Product', 'yes'],
-      ['greenhouse', 'databricks', 'Databricks', 'Data / AI / Software', 'yes'],
-      ['greenhouse', 'cloudflare', 'Cloudflare', 'Cloud / Security / SWE', 'yes'],
-      ['greenhouse', 'stripe', 'Stripe', 'FinTech / Engineering', 'yes'],
-      ['greenhouse', 'g-research', 'G-Research', 'Quant / ML / SWE', 'yes'],
-      ['greenhouse', 'janestreet', 'Jane Street', 'Quant / Trading / SWE', 'yes'],
-      ['greenhouse', 'canonical', 'Canonical', 'Software / Product / Ops', 'yes'],
-      ['greenhouse', 'wise', 'Wise', 'FinTech / Product / Data', 'yes'],
-      ['greenhouse', 'starlingbank', 'Starling Bank', 'FinTech / SWE', 'yes'],
-      ['lever', 'palantir', 'Palantir', 'Software / Forward Deployed / PM', 'yes'],
-      ['lever', 'revolut', 'Revolut', 'FinTech / Product / Data / Ops', 'yes']
-    ];
-    const insertBoard = db.prepare(`
-      INSERT OR IGNORE INTO ats_boards (provider, slug, company_name, category, sponsors_uk)
-      VALUES (?, ?, ?, ?, ?)
-    `);
     for (const row of starterBoards) {
+      insertBoard.run(...row);
+    }
+  } else {
+    // Ensure newly verified replacement boards are available alongside user-added boards
+    for (const row of starterBoards.slice(8, 15)) {
       insertBoard.run(...row);
     }
   }
