@@ -162,5 +162,13 @@ export const DIRTY_DOZEN_CASES = [
     operation: 'list',
     path: '/users/uid_victim/applications',
     expected: 'PERMISSION_DENIED'
+  },
+  {
+    id: 13,
+    name: 'Non-Admin Analytics Summary Access',
+    actor: { uid: 'uid_attacker', email: 'attacker@example.com', email_verified: true },
+    operation: 'get',
+    path: '/adminAnalytics/overview',
+    expected: 'PERMISSION_DENIED'
   }
 ];

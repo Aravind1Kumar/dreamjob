@@ -1,8 +1,9 @@
 import http from 'node:http';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { initDb, getProfile, updateProfile, getSettings, updateSettings } from './src/db.js';
+import { initDb, getProfile, updateProfile, getSettings, updateSettings, recordAnalyticsEvent, getAnalyticsSummary } from './src/db.js';
 import { scoreJob, inferLevel, inferRoleCategory, inferWorkMode, inferCountry, inferInternshipType, detectVisaSignal, evaluateJobExpiration, parseDateToIso, getJobAgeDays } from './src/matcher.js';
 import { syncLiveSources, insertCustomJob, getSeedFallbackJobs, validateApplyUrl, revalidateJobLinks, deduplicateJobsInDb, dedupeJobList } from './src/sources.js';
 import { buildApplicationPackage } from './src/tailor.js';
@@ -44,6 +45,70 @@ function sanitizeHttpUrl(raw = '') {
     return '';
   }
   return '';
+}
+
+function sanitizeGaMeasurementId(raw = '') {
+  const cleaned = String(raw || '').trim().toUpperCase();
+  if (!cleaned) return '';
+  return /^G-[A-Z0-9]{4,20}$/.test(cleaned) ? cleaned : '';
+}
+
+const ADMIN_EMAIL = 'arvindarigela1@gmail.com';
+let cachedGoogleCerts = { certs: null, expiresAt: 0 };
+
+function readFirebaseProjectId() {
+  try {
+    if (!fs.existsSync(FIREBASE_CONFIG_PATH)) return '';
+    const cfg = JSON.parse(fs.readFileSync(FIREBASE_CONFIG_PATH, 'utf8'));
+    return String(cfg?.projectId || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+async function getGoogleSecureTokenCerts() {
+  const now = Date.now();
+  if (cachedGoogleCerts.certs && now < cachedGoogleCerts.expiresAt) {
+    return cachedGoogleCerts.certs;
+  }
+  const res = await fetch('https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com');
+  if (!res.ok) throw new Error('Failed to load Firebase verification keys');
+  const cc = res.headers.get('cache-control') || '';
+  const maxAgeMatch = cc.match(/max-age=(\d+)/i);
+  const maxAgeSec = maxAgeMatch ? Number(maxAgeMatch[1]) : 3600;
+  const certs = await res.json();
+  cachedGoogleCerts = { certs, expiresAt: now + Math.max(60, maxAgeSec) * 1000 };
+  return certs;
+}
+
+async function verifyFirebaseIdTokenDefault(token) {
+  const parts = String(token || '').split('.');
+  if (parts.length !== 3) return null;
+  const [headerB64, payloadB64, sigB64] = parts;
+  const header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf8'));
+  const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+  if (header?.alg !== 'RS256' || !header?.kid) return null;
+
+  const projectId = readFirebaseProjectId();
+  if (!projectId) return null;
+
+  const certs = await getGoogleSecureTokenCerts();
+  const certPem = certs?.[header.kid];
+  if (!certPem) return null;
+
+  const verifier = crypto.createVerify('RSA-SHA256');
+  verifier.update(`${headerB64}.${payloadB64}`);
+  verifier.end();
+  const signature = Buffer.from(sigB64, 'base64url');
+  if (!verifier.verify(certPem, signature)) return null;
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (payload.aud !== projectId) return null;
+  if (payload.iss !== `https://securetoken.google.com/${projectId}`) return null;
+  if (!payload.sub || typeof payload.sub !== 'string') return null;
+  if (typeof payload.exp !== 'number' || payload.exp <= nowSec) return null;
+  if (typeof payload.iat !== 'number' || payload.iat > nowSec + 300) return null;
+  return payload;
 }
 
 async function readBody(req) {
@@ -197,7 +262,7 @@ export function buildHeroJobs(scoredActiveJobs, maxCount = 3) {
   return picked.map(({ _heroRank, ...rest }) => rest);
 }
 
-export function createRequestHandler({ dbPath, linkFetcher = fetch, contactFetcher = fetch, contactEnv = process.env } = {}) {
+export function createRequestHandler({ dbPath, linkFetcher = fetch, contactFetcher = fetch, contactEnv = process.env, verifyAdminToken = null } = {}) {
   const db = initDb(dbPath);
 
   // Keep starter roles up to date on startup without disturbing user applications or synced/custom jobs
@@ -263,6 +328,29 @@ export function createRequestHandler({ dbPath, linkFetcher = fetch, contactFetch
   };
 
   const lastSyncByIp = new Map();
+  const analyticsRateByIp = new Map();
+
+  async function requireAdminRequest(req) {
+    const authHeader = String(req.headers?.authorization || '');
+    const match = authHeader.match(/^Bearer\s+(.+)$/i);
+    if (!match) {
+      return { ok: false, status: 401, error: 'Sign in required' };
+    }
+    try {
+      const claims = verifyAdminToken
+        ? await verifyAdminToken(match[1].trim())
+        : await verifyFirebaseIdTokenDefault(match[1].trim());
+      if (!claims || !claims.sub) {
+        return { ok: false, status: 401, error: 'Invalid authentication token' };
+      }
+      if (claims.email_verified !== true || String(claims.email || '').toLowerCase() !== ADMIN_EMAIL) {
+        return { ok: false, status: 403, error: 'Admin access required' };
+      }
+      return { ok: true, claims };
+    } catch {
+      return { ok: false, status: 401, error: 'Authentication verification failed' };
+    }
+  }
 
   const handleRequest = async (req, res) => {
     const { urlObj, pathname } = resolveRequestUrl(req);
@@ -298,8 +386,44 @@ export function createRequestHandler({ dbPath, linkFetcher = fetch, contactFetch
       if (pathname === '/api/support-config' && req.method === 'GET') {
         const settings = getSettings(db);
         return sendJson(res, 200, {
-          coffee_url: sanitizeHttpUrl(settings.coffee_url || '')
+          coffee_url: sanitizeHttpUrl(settings.coffee_url || ''),
+          ga_measurement_id: sanitizeGaMeasurementId(settings.ga_measurement_id || '')
         });
+      }
+
+      if (pathname === '/api/analytics/event' && req.method === 'POST') {
+        const forwarded = String(req.headers?.['x-forwarded-for'] || '').split(',')[0].trim();
+        const clientIp = forwarded || req.socket?.remoteAddress || 'global';
+        const now = Date.now();
+        const bucket = analyticsRateByIp.get(clientIp);
+        if (bucket && now - bucket.windowStart < 60_000) {
+          if (bucket.count >= 90) {
+            return sendJson(res, 429, { error: 'Too many analytics events' });
+          }
+          bucket.count += 1;
+        } else {
+          analyticsRateByIp.set(clientIp, { windowStart: now, count: 1 });
+        }
+
+        const body = await readBody(req);
+        const eventType = String(body.event_type || '').trim();
+        const ok = recordAnalyticsEvent(db, {
+          eventType,
+          isUnique: Boolean(body.is_unique),
+          source: String(body.source || 'direct')
+        });
+        if (!ok) {
+          return sendJson(res, 400, { error: 'Unsupported analytics event_type' });
+        }
+        return sendJson(res, 202, { ok: true });
+      }
+
+      if (pathname === '/api/analytics/summary' && req.method === 'GET') {
+        const authCheck = await requireAdminRequest(req);
+        if (!authCheck.ok) {
+          return sendJson(res, authCheck.status, { error: authCheck.error });
+        }
+        return sendJson(res, 200, getAnalyticsSummary(db));
       }
 
       if (pathname === '/api/contacts/status' && req.method === 'GET') {
@@ -356,6 +480,7 @@ export function createRequestHandler({ dbPath, linkFetcher = fetch, contactFetch
         return sendJson(res, 200, {
           ...s,
           coffee_url: sanitizeHttpUrl(s.coffee_url || ''),
+          ga_measurement_id: sanitizeGaMeasurementId(s.ga_measurement_id || ''),
           ai_api_key_set: Boolean(s.ai_api_key),
           ai_api_key: '',
           adzuna_app_key_set: Boolean(s.adzuna_app_key),
@@ -383,6 +508,19 @@ export function createRequestHandler({ dbPath, linkFetcher = fetch, contactFetch
               }
               patch.coffee_url = cleanCoffee;
             }
+          } else if (k === 'ga_measurement_id') {
+            const rawGa = String(v ?? '').trim();
+            if (!rawGa) {
+              patch.ga_measurement_id = '';
+            } else {
+              const cleanGa = sanitizeGaMeasurementId(rawGa);
+              if (!cleanGa) {
+                return sendJson(res, 400, { error: 'Google Analytics ID must look like G-XXXXXXXXXX' });
+              }
+              patch.ga_measurement_id = cleanGa;
+            }
+          } else if (k === 'analytics_boot_id') {
+            continue;
           } else if (typeof v === 'string') {
             patch[k] = v;
           }
@@ -392,6 +530,7 @@ export function createRequestHandler({ dbPath, linkFetcher = fetch, contactFetch
         return sendJson(res, 200, {
           ...s,
           coffee_url: sanitizeHttpUrl(s.coffee_url || ''),
+          ga_measurement_id: sanitizeGaMeasurementId(s.ga_measurement_id || ''),
           ai_api_key_set: Boolean(s.ai_api_key),
           ai_api_key: '',
           adzuna_app_key_set: Boolean(s.adzuna_app_key),
@@ -875,8 +1014,8 @@ export function createRequestHandler({ dbPath, linkFetcher = fetch, contactFetch
   return handleRequest;
 }
 
-export function createAppServer({ dbPath, port = Number(process.env.PORT) || 3000, host = process.env.HOST || '0.0.0.0', linkFetcher = fetch, contactFetcher = fetch, contactEnv = process.env } = {}) {
-  const handleRequest = createRequestHandler({ dbPath, linkFetcher, contactFetcher, contactEnv });
+export function createAppServer({ dbPath, port = Number(process.env.PORT) || 3000, host = process.env.HOST || '0.0.0.0', linkFetcher = fetch, contactFetcher = fetch, contactEnv = process.env, verifyAdminToken = null } = {}) {
+  const handleRequest = createRequestHandler({ dbPath, linkFetcher, contactFetcher, contactEnv, verifyAdminToken });
   const server = http.createServer(handleRequest);
   let maintenanceTimer = null;
 

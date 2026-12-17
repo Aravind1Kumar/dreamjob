@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -115,6 +116,20 @@ export function initDb(dbPath = resolveDefaultDbPath()) {
       applied_at TEXT NOT NULL DEFAULT '',
       updated_at TEXT NOT NULL DEFAULT (datetime('now')),
       FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS analytics_daily (
+      day TEXT PRIMARY KEY,
+      visits INTEGER NOT NULL DEFAULT 0,
+      unique_visitors INTEGER NOT NULL DEFAULT 0,
+      apply_clicks INTEGER NOT NULL DEFAULT 0,
+      coffee_clicks INTEGER NOT NULL DEFAULT 0,
+      tailor_clicks INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS analytics_sources (
+      source TEXT PRIMARY KEY,
+      visits INTEGER NOT NULL DEFAULT 0
     );
   `);
 
@@ -265,7 +280,9 @@ function seedDefaults(db) {
     adzuna_app_id: '',
     adzuna_app_key: '',
     reed_api_key: '',
-    coffee_url: DEFAULT_COFFEE_URL
+    coffee_url: DEFAULT_COFFEE_URL,
+    ga_measurement_id: '',
+    analytics_boot_id: crypto.randomUUID().slice(0, 16)
   };
   const insertSetting = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
   for (const [k, v] of Object.entries(defaultSettings)) {
@@ -383,4 +400,103 @@ function safeJson(str, fallback) {
   } catch {
     return fallback;
   }
+}
+
+export function normalizeTrafficSource(raw = '') {
+  const s = String(raw || '').trim().toLowerCase();
+  if (!s || s === 'direct' || s === '(direct)') return 'direct';
+  if (s.includes('whatsapp') || s.includes('wa.me')) return 'whatsapp';
+  if (s.includes('linkedin') || s.includes('lnkd.in')) return 'linkedin';
+  if (s.includes('instagram') || s.includes('ig')) return 'instagram';
+  if (s.includes('telegram') || s.includes('t.me')) return 'telegram';
+  if (s.includes('discord')) return 'discord';
+  if (s.includes('google')) return 'google';
+  if (s === 'twitter' || s === 'x' || s.includes('t.co')) return 'twitter';
+  return 'other';
+}
+
+export function recordAnalyticsEvent(db, { eventType, isUnique = false, source = 'direct' } = {}) {
+  const day = new Date().toISOString().slice(0, 10);
+  db.prepare('INSERT OR IGNORE INTO analytics_daily (day) VALUES (?)').run(day);
+
+  if (eventType === 'visit') {
+    db.prepare(`
+      UPDATE analytics_daily
+      SET visits = visits + 1,
+          unique_visitors = unique_visitors + ?
+      WHERE day = ?
+    `).run(isUnique ? 1 : 0, day);
+
+    const srcKey = normalizeTrafficSource(source);
+    db.prepare(`
+      INSERT INTO analytics_sources (source, visits) VALUES (?, 1)
+      ON CONFLICT(source) DO UPDATE SET visits = visits + 1
+    `).run(srcKey);
+    return true;
+  }
+
+  if (eventType === 'apply_click') {
+    db.prepare('UPDATE analytics_daily SET apply_clicks = apply_clicks + 1 WHERE day = ?').run(day);
+    return true;
+  }
+  if (eventType === 'coffee_click') {
+    db.prepare('UPDATE analytics_daily SET coffee_clicks = coffee_clicks + 1 WHERE day = ?').run(day);
+    return true;
+  }
+  if (eventType === 'tailor_click') {
+    db.prepare('UPDATE analytics_daily SET tailor_clicks = tailor_clicks + 1 WHERE day = ?').run(day);
+    return true;
+  }
+  return false;
+}
+
+export function getAnalyticsSummary(db) {
+  const bootRow = db.prepare("SELECT value FROM settings WHERE key = 'analytics_boot_id'").get();
+  const totalsRow = db.prepare(`
+    SELECT
+      COALESCE(SUM(visits), 0) AS visits,
+      COALESCE(SUM(unique_visitors), 0) AS uniqueVisitors,
+      COALESCE(SUM(apply_clicks), 0) AS applyClicks,
+      COALESCE(SUM(coffee_clicks), 0) AS coffeeClicks,
+      COALESCE(SUM(tailor_clicks), 0) AS tailorClicks
+    FROM analytics_daily
+  `).get();
+
+  const dailyRows = db.prepare(`
+    SELECT
+      day,
+      visits,
+      unique_visitors AS uniqueVisitors,
+      apply_clicks AS applyClicks,
+      coffee_clicks AS coffeeClicks,
+      tailor_clicks AS tailorClicks
+    FROM analytics_daily
+    ORDER BY day DESC
+    LIMIT 14
+  `).all().reverse();
+
+  const sourceRows = db.prepare(`
+    SELECT source, visits
+    FROM analytics_sources
+    ORDER BY visits DESC
+    LIMIT 12
+  `).all();
+
+  const sources = {};
+  for (const r of sourceRows) {
+    sources[r.source] = Number(r.visits || 0);
+  }
+
+  return {
+    bootId: bootRow?.value || 'default',
+    totals: {
+      visits: Number(totalsRow?.visits || 0),
+      uniqueVisitors: Number(totalsRow?.uniqueVisitors || 0),
+      applyClicks: Number(totalsRow?.applyClicks || 0),
+      coffeeClicks: Number(totalsRow?.coffeeClicks || 0),
+      tailorClicks: Number(totalsRow?.tailorClicks || 0)
+    },
+    daily: dailyRows,
+    sources
+  };
 }

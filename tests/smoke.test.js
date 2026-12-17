@@ -707,4 +707,133 @@ test('contact lookup endpoints validate inputs, handle unconfigured keys, enrich
   }
 });
 
+test('analytics tracking enforces admin-only summary auth, records sources/events, and validates GA4 ID', async () => {
+  const isoDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dreamjob-analytics-'));
+  const srv = createAppServer({
+    dbPath: path.join(isoDir, 'analytics.db'),
+    port: 0,
+    host: '127.0.0.1',
+    verifyAdminToken: async (token) => {
+      if (token === 'admin-valid') {
+        return { sub: 'uid_admin', email: 'arvindarigela1@gmail.com', email_verified: true };
+      }
+      if (token === 'user-nonadmin') {
+        return { sub: 'uid_user', email: 'student@example.ac.uk', email_verified: true };
+      }
+      if (token === 'admin-unverified') {
+        return { sub: 'uid_spoof', email: 'arvindarigela1@gmail.com', email_verified: false };
+      }
+      return null;
+    }
+  });
+  await srv.start();
+  const url = `http://127.0.0.1:${srv.address().port}`;
+
+  try {
+    // 1. Unauthenticated / non-admin / unverified summary requests must be rejected
+    assert.equal((await fetch(`${url}/api/analytics/summary`)).status, 401);
+    assert.equal(
+      (await fetch(`${url}/api/analytics/summary`, { headers: { Authorization: 'Bearer user-nonadmin' } })).status,
+      403
+    );
+    assert.equal(
+      (await fetch(`${url}/api/analytics/summary`, { headers: { Authorization: 'Bearer admin-unverified' } })).status,
+      403
+    );
+
+    // 2. Public visitors record visit, apply_click, and coffee_click events; invalid events return 400
+    assert.equal(
+      (
+        await fetch(`${url}/api/analytics/event`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ event_type: 'visit', is_unique: true, source: 'whatsapp' })
+        })
+      ).status,
+      202
+    );
+    assert.equal(
+      (
+        await fetch(`${url}/api/analytics/event`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ event_type: 'visit', is_unique: false, source: 'linkedin' })
+        })
+      ).status,
+      202
+    );
+    assert.equal(
+      (
+        await fetch(`${url}/api/analytics/event`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ event_type: 'apply_click' })
+        })
+      ).status,
+      202
+    );
+    assert.equal(
+      (
+        await fetch(`${url}/api/analytics/event`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ event_type: 'coffee_click' })
+        })
+      ).status,
+      202
+    );
+    assert.equal(
+      (
+        await fetch(`${url}/api/analytics/event`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ event_type: 'drop_table' })
+        })
+      ).status,
+      400
+    );
+
+    // 3. Verified admin reads summary
+    const sumRes = await fetch(`${url}/api/analytics/summary`, {
+      headers: { Authorization: 'Bearer admin-valid' }
+    });
+    assert.equal(sumRes.status, 200);
+    const summary = await sumRes.json();
+    assert.equal(summary.totals.visits, 2);
+    assert.equal(summary.totals.uniqueVisitors, 1);
+    assert.equal(summary.totals.applyClicks, 1);
+    assert.equal(summary.totals.coffeeClicks, 1);
+    assert.equal(summary.sources.whatsapp, 1);
+    assert.equal(summary.sources.linkedin, 1);
+    assert.ok(Array.isArray(summary.daily) && summary.daily.length === 1);
+
+    // 4. GA4 Measurement ID validation & public exposure without leaking secrets
+    assert.equal(
+      (
+        await fetch(`${url}/api/settings`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ga_measurement_id: '<script>bad</script>' })
+        })
+      ).status,
+      400
+    );
+    const gaSave = await fetch(`${url}/api/settings`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ga_measurement_id: 'g-abc12345' })
+    });
+    assert.equal(gaSave.status, 200);
+    assert.equal((await gaSave.json()).ga_measurement_id, 'G-ABC12345');
+
+    const supCfg = await (await fetch(`${url}/api/support-config`)).json();
+    assert.equal(supCfg.ga_measurement_id, 'G-ABC12345');
+    assert.equal(supCfg.analytics_boot_id, undefined);
+  } finally {
+    srv.close();
+    srv.db.close();
+    fs.rmSync(isoDir, { recursive: true, force: true });
+  }
+});
+
 

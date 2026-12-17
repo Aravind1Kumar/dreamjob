@@ -1030,9 +1030,47 @@
             </div>
 
             <details id="adminAdvancedBox" class="advanced-box hidden" style="margin-top:12px;">
-              <summary>Admin: Company Job Boards &amp; Optional API Keys</summary>
+              <summary>Admin: Analytics, Company Boards &amp; Settings</summary>
               <div style="margin-top:14px;">
-                <h4>Company ATS Boards</h4>
+                <div class="card-title-row" style="margin-bottom:8px;">
+                  <h4 style="margin:0;">Site Analytics (Admin Only)</h4>
+                  <button class="btn secondary small" id="btnRefreshAdminAnalytics" type="button">Refresh Stats</button>
+                </div>
+                <div class="admin-analytics-grid" id="adminAnalyticsKpis">
+                  <div class="an-kpi">
+                    <span class="an-kpi-label">Page Visits</span>
+                    <strong class="an-kpi-val" id="anVisits">0</strong>
+                  </div>
+                  <div class="an-kpi">
+                    <span class="an-kpi-label">Unique Visitors</span>
+                    <strong class="an-kpi-val" id="anUnique">0</strong>
+                  </div>
+                  <div class="an-kpi">
+                    <span class="an-kpi-label">Apply Clicks</span>
+                    <strong class="an-kpi-val" id="anApplies">0</strong>
+                  </div>
+                  <div class="an-kpi">
+                    <span class="an-kpi-label">Coffee Clicks</span>
+                    <strong class="an-kpi-val" id="anCoffees">0</strong>
+                  </div>
+                </div>
+                <div id="adminAnalyticsChart" class="an-chart" aria-label="14-day visit history"></div>
+                <div class="an-sources-wrap">
+                  <div class="an-subhead">Traffic Sources</div>
+                  <div id="adminAnalyticsSources" class="an-sources-list">
+                    <span class="muted small">No visits recorded yet.</span>
+                  </div>
+                </div>
+                <div class="an-share-wrap">
+                  <div class="an-subhead">Copy Tracked Share Link (for college groups)</div>
+                  <div class="actions-row" style="gap:8px; margin-top:6px;">
+                    <button class="btn secondary small btn-copy-utm" data-utm="whatsapp" type="button">Copy WhatsApp Link</button>
+                    <button class="btn secondary small btn-copy-utm" data-utm="linkedin" type="button">Copy LinkedIn Link</button>
+                    <button class="btn secondary small btn-copy-utm" data-utm="instagram" type="button">Copy Instagram Link</button>
+                  </div>
+                </div>
+
+                <h4 style="margin-top:20px;">Company ATS Boards</h4>
                 <div class="board-add-row">
                   <select id="bProvider" class="upgrade-select">
                     <option value="greenhouse">Greenhouse</option>
@@ -1069,10 +1107,16 @@
                 </div>
                 <div class="field"><label>Reed API Key <span id="sReedBadge" class="muted small"></span></label><input id="sReedKey" type="password" placeholder="Optional" /></div>
 
-                <h4 style="margin-top:16px;">Support &amp; Buy Me a Coffee</h4>
-                <div class="field">
-                  <label>Support URL (Monzo.me / Revolut.me / Buy Me a Coffee)</label>
-                  <input id="sCoffeeUrl" type="url" placeholder="https://monzo.me/..." />
+                <h4 style="margin-top:16px;">Support &amp; Google Analytics</h4>
+                <div class="two-col">
+                  <div class="field">
+                    <label>Support URL (Monzo.me / Revolut.me / Buy Me a Coffee)</label>
+                    <input id="sCoffeeUrl" type="url" placeholder="https://monzo.me/..." />
+                  </div>
+                  <div class="field">
+                    <label>Google Analytics 4 ID (optional)</label>
+                    <input id="sGaMeasurementId" type="text" placeholder="G-XXXXXXXXXX" />
+                  </div>
                 </div>
 
                 <button class="btn primary small" id="btnSaveSettings">Save Admin Settings</button>

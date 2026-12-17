@@ -650,6 +650,176 @@ async function createUserCustomJob(jobInput, uid = currentUser?.uid) {
   }
 }
 
+async function getIdToken() {
+  if (!currentUser) return '';
+  try {
+    return await currentUser.getIdToken();
+  } catch {
+    return '';
+  }
+}
+
+function clampNonNegInt(val) {
+  const n = Math.floor(Number(val) || 0);
+  return Math.max(0, Math.min(100000000, n));
+}
+
+function sanitizeSourcesMap(raw = {}) {
+  const out = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [k, v] of Object.entries(raw)) {
+    if (Object.keys(out).length >= 15) break;
+    const cleanKey = clampStr(k, 32).replace(/[^a-zA-Z0-9_-]/g, '');
+    if (!cleanKey) continue;
+    out[cleanKey] = clampNonNegInt(v);
+  }
+  return out;
+}
+
+function sanitizeDailyList(raw = []) {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((d) => d && typeof d === 'object' && /^\d{4}-\d{2}-\d{2}$/.test(String(d.day || '')))
+    .slice(-31)
+    .map((d) => ({
+      day: String(d.day),
+      visits: clampNonNegInt(d.visits),
+      uniqueVisitors: clampNonNegInt(d.uniqueVisitors),
+      applyClicks: clampNonNegInt(d.applyClicks),
+      coffeeClicks: clampNonNegInt(d.coffeeClicks),
+      tailorClicks: clampNonNegInt(d.tailorClicks)
+    }));
+}
+
+async function syncAndGetAdminAnalytics(serverSummary = null) {
+  const uid = currentUser?.uid;
+  const isAdmin = Boolean(currentUser?.email && currentUser.email.toLowerCase() === ADMIN_EMAIL);
+  if (!db || !uid || !isAdmin) return null;
+
+  const path = 'adminAnalytics/overview';
+  const ref = doc(db, 'adminAnalytics', 'overview');
+  let existing = null;
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) existing = snap.data();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+
+  if (!serverSummary) {
+    return existing;
+  }
+
+  const srvBootId = clampStr(serverSummary.bootId || 'default', 64) || 'default';
+  const srvTotals = {
+    visits: clampNonNegInt(serverSummary.totals?.visits),
+    uniqueVisitors: clampNonNegInt(serverSummary.totals?.uniqueVisitors),
+    applyClicks: clampNonNegInt(serverSummary.totals?.applyClicks),
+    coffeeClicks: clampNonNegInt(serverSummary.totals?.coffeeClicks),
+    tailorClicks: clampNonNegInt(serverSummary.totals?.tailorClicks)
+  };
+  const srvSources = sanitizeSourcesMap(serverSummary.sources);
+  const srvDaily = sanitizeDailyList(serverSummary.daily);
+
+  if (!existing) {
+    const initialDoc = {
+      ownerId: uid,
+      totalVisits: srvTotals.visits,
+      uniqueVisitors: srvTotals.uniqueVisitors,
+      applyClicks: srvTotals.applyClicks,
+      coffeeClicks: srvTotals.coffeeClicks,
+      tailorClicks: srvTotals.tailorClicks,
+      lastSyncedServerBootId: srvBootId,
+      lastServerVisits: srvTotals.visits,
+      lastServerUnique: srvTotals.uniqueVisitors,
+      lastServerApplyClicks: srvTotals.applyClicks,
+      lastServerCoffeeClicks: srvTotals.coffeeClicks,
+      lastServerTailorClicks: srvTotals.tailorClicks,
+      sources: srvSources,
+      daily: srvDaily,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    };
+    try {
+      await setDoc(ref, initialDoc);
+      return initialDoc;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, path);
+    }
+  }
+
+  const sameBoot = existing.lastSyncedServerBootId === srvBootId;
+  const dVisits = sameBoot ? Math.max(0, srvTotals.visits - clampNonNegInt(existing.lastServerVisits)) : srvTotals.visits;
+  const dUnique = sameBoot ? Math.max(0, srvTotals.uniqueVisitors - clampNonNegInt(existing.lastServerUnique)) : srvTotals.uniqueVisitors;
+  const dApply = sameBoot ? Math.max(0, srvTotals.applyClicks - clampNonNegInt(existing.lastServerApplyClicks)) : srvTotals.applyClicks;
+  const dCoffee = sameBoot ? Math.max(0, srvTotals.coffeeClicks - clampNonNegInt(existing.lastServerCoffeeClicks)) : srvTotals.coffeeClicks;
+  const dTailor = sameBoot ? Math.max(0, srvTotals.tailorClicks - clampNonNegInt(existing.lastServerTailorClicks)) : srvTotals.tailorClicks;
+
+  const hasChanges = !sameBoot || dVisits > 0 || dUnique > 0 || dApply > 0 || dCoffee > 0 || dTailor > 0;
+  if (!hasChanges) {
+    return existing;
+  }
+
+  const mergedSources = sanitizeSourcesMap(existing.sources);
+  for (const [k, val] of Object.entries(srvSources)) {
+    if (sameBoot) {
+      mergedSources[k] = Math.max(clampNonNegInt(mergedSources[k]), clampNonNegInt(val));
+    } else {
+      mergedSources[k] = clampNonNegInt(mergedSources[k]) + clampNonNegInt(val);
+    }
+  }
+
+  const dayMap = new Map();
+  for (const row of sanitizeDailyList(existing.daily)) {
+    dayMap.set(row.day, { ...row });
+  }
+  const latestDay = srvDaily[srvDaily.length - 1]?.day || new Date().toISOString().slice(0, 10);
+  const curDay = dayMap.get(latestDay) || {
+    day: latestDay,
+    visits: 0,
+    uniqueVisitors: 0,
+    applyClicks: 0,
+    coffeeClicks: 0,
+    tailorClicks: 0
+  };
+  curDay.visits = clampNonNegInt(curDay.visits + dVisits);
+  curDay.uniqueVisitors = clampNonNegInt(curDay.uniqueVisitors + dUnique);
+  curDay.applyClicks = clampNonNegInt(curDay.applyClicks + dApply);
+  curDay.coffeeClicks = clampNonNegInt(curDay.coffeeClicks + dCoffee);
+  curDay.tailorClicks = clampNonNegInt(curDay.tailorClicks + dTailor);
+  dayMap.set(latestDay, curDay);
+
+  const mergedDaily = Array.from(dayMap.values())
+    .sort((a, b) => a.day.localeCompare(b.day))
+    .slice(-31);
+
+  const nextPayload = {
+    ownerId: existing.ownerId,
+    totalVisits: clampNonNegInt(existing.totalVisits) + dVisits,
+    uniqueVisitors: clampNonNegInt(existing.uniqueVisitors) + dUnique,
+    applyClicks: clampNonNegInt(existing.applyClicks) + dApply,
+    coffeeClicks: clampNonNegInt(existing.coffeeClicks) + dCoffee,
+    tailorClicks: clampNonNegInt(existing.tailorClicks) + dTailor,
+    lastSyncedServerBootId: srvBootId,
+    lastServerVisits: srvTotals.visits,
+    lastServerUnique: srvTotals.uniqueVisitors,
+    lastServerApplyClicks: srvTotals.applyClicks,
+    lastServerCoffeeClicks: srvTotals.coffeeClicks,
+    lastServerTailorClicks: srvTotals.tailorClicks,
+    sources: sanitizeSourcesMap(mergedSources),
+    daily: mergedDaily,
+    createdAt: existing.createdAt,
+    updatedAt: serverTimestamp()
+  };
+
+  try {
+    await updateDoc(ref, nextPayload);
+    return nextPayload;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 const api = {
   get ready() {
     return readyPromise;
@@ -673,6 +843,7 @@ const api = {
   toSafeDocId,
   signInWithGoogle,
   signOutUser,
+  getIdToken,
   ensureUserProfileDoc,
   loadUserProfile,
   saveUserProfile,
@@ -680,7 +851,8 @@ const api = {
   upsertUserApplication,
   deleteUserApplication,
   loadUserCustomJobs,
-  createUserCustomJob
+  createUserCustomJob,
+  syncAndGetAdminAnalytics
 };
 
 const readyPromise = initFirebase();

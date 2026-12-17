@@ -302,6 +302,101 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "AdminAnalyticsSummary": {
+      "title": "AdminAnalyticsSummary",
+      "description": "Admin-only persisted aggregate of DreamJob page visits, unique sessions, apply clicks, and coffee link clicks.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the admin who recorded the snapshot.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "totalVisits": {
+          "type": "integer",
+          "description": "Cumulative recorded page visits."
+        },
+        "uniqueVisitors": {
+          "type": "integer",
+          "description": "Cumulative recorded unique visitor sessions."
+        },
+        "applyClicks": {
+          "type": "integer",
+          "description": "Cumulative job apply link clicks."
+        },
+        "coffeeClicks": {
+          "type": "integer",
+          "description": "Cumulative support/coffee button clicks."
+        },
+        "tailorClicks": {
+          "type": "integer",
+          "description": "Cumulative CV tailoring Studio openings."
+        },
+        "lastSyncedServerBootId": {
+          "type": "string",
+          "description": "Identifier of the last SQLite analytics instance merged into this summary.",
+          "maxLength": 64
+        },
+        "lastServerVisits": {
+          "type": "integer",
+          "description": "Last server visit count merged for lastSyncedServerBootId."
+        },
+        "lastServerUnique": {
+          "type": "integer",
+          "description": "Last server unique visitor count merged for lastSyncedServerBootId."
+        },
+        "lastServerApplyClicks": {
+          "type": "integer",
+          "description": "Last server apply click count merged for lastSyncedServerBootId."
+        },
+        "lastServerCoffeeClicks": {
+          "type": "integer",
+          "description": "Last server coffee click count merged for lastSyncedServerBootId."
+        },
+        "lastServerTailorClicks": {
+          "type": "integer",
+          "description": "Last server tailor click count merged for lastSyncedServerBootId."
+        },
+        "sources": {
+          "type": "object",
+          "description": "Bounded map of traffic source counts (direct, whatsapp, linkedin, etc.)."
+        },
+        "daily": {
+          "type": "array",
+          "description": "Bounded daily metric history (up to 31 days)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "totalVisits",
+        "uniqueVisitors",
+        "applyClicks",
+        "coffeeClicks",
+        "tailorClicks",
+        "lastSyncedServerBootId",
+        "lastServerVisits",
+        "lastServerUnique",
+        "lastServerApplyClicks",
+        "lastServerCoffeeClicks",
+        "lastServerTailorClicks",
+        "sources",
+        "daily",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -322,6 +417,12 @@
         "$ref": "#/entities/UserCustomJob"
       },
       "description": "Private custom job links added by the parent user."
+    },
+    "/adminAnalytics/{docId}": {
+      "schema": {
+        "$ref": "#/entities/AdminAnalyticsSummary"
+      },
+      "description": "Admin-only site traffic and conversion summary persisted across container restarts."
     }
   }
 }

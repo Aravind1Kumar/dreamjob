@@ -63,6 +63,10 @@ service cloud.firestore {
         && (listVal.size() == 0 || listVal[0] is map);
     }
 
+    function isValidCounterInt(val) {
+      return val is int && val >= 0 && val <= 100000000;
+    }
+
     // ==========================================
     // VALIDATION BLUEPRINTS (ANTI-UPDATE-GAP)
     // ==========================================
@@ -171,6 +175,40 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidAdminAnalytics(data) {
+      return data.keys().hasAll([
+          'ownerId', 'totalVisits', 'uniqueVisitors', 'applyClicks',
+          'coffeeClicks', 'tailorClicks', 'lastSyncedServerBootId',
+          'lastServerVisits', 'lastServerUnique', 'lastServerApplyClicks',
+          'lastServerCoffeeClicks', 'lastServerTailorClicks',
+          'sources', 'daily', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'totalVisits', 'uniqueVisitors', 'applyClicks',
+          'coffeeClicks', 'tailorClicks', 'lastSyncedServerBootId',
+          'lastServerVisits', 'lastServerUnique', 'lastServerApplyClicks',
+          'lastServerCoffeeClicks', 'lastServerTailorClicks',
+          'sources', 'daily', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidCounterInt(data.totalVisits)
+        && isValidCounterInt(data.uniqueVisitors)
+        && isValidCounterInt(data.applyClicks)
+        && isValidCounterInt(data.coffeeClicks)
+        && isValidCounterInt(data.tailorClicks)
+        && data.lastSyncedServerBootId is string && data.lastSyncedServerBootId.size() <= 64
+        && isValidCounterInt(data.lastServerVisits)
+        && isValidCounterInt(data.lastServerUnique)
+        && isValidCounterInt(data.lastServerApplyClicks)
+        && isValidCounterInt(data.lastServerCoffeeClicks)
+        && isValidCounterInt(data.lastServerTailorClicks)
+        && data.sources is map && data.sources.size() <= 15
+        && isValidMapList(data.daily, 31)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // ==========================================
     // ADMIN REGISTRY (READ-ONLY TO ADMINS)
     // ==========================================
@@ -178,6 +216,34 @@ service cloud.firestore {
     match /admins/{adminUid} {
       allow get: if isValidId(adminUid) && isAdmin();
       allow list, create, update, delete: if false;
+    }
+
+    // ==========================================
+    // ADMIN SITE ANALYTICS (STRICT ADMIN ONLY)
+    // ==========================================
+
+    match /adminAnalytics/{docId} {
+      allow get: if isValidId(docId) && isAdmin();
+      allow list, delete: if false;
+
+      allow create: if isAdmin()
+        && isValidId(docId)
+        && isValidAdminAnalytics(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(docId)
+        && isValidAdminAnalytics(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'totalVisits', 'uniqueVisitors', 'applyClicks', 'coffeeClicks',
+          'tailorClicks', 'lastSyncedServerBootId', 'lastServerVisits',
+          'lastServerUnique', 'lastServerApplyClicks', 'lastServerCoffeeClicks',
+          'lastServerTailorClicks', 'sources', 'daily', 'updatedAt'
+        ]);
     }
 
     // ==========================================

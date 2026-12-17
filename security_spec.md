@@ -8,6 +8,7 @@
 5. **Temporal Integrity**: `createdAt` must equal `request.time` on create and remain immutable on update; `updatedAt` must equal `request.time` on create and update.
 6. **Terminal State Protection**: Once a `UserApplication` reaches terminal state (`Offer` or `Rejected`), only a verified admin or explicit status-reopen action is permitted according to defined transition rules; standard note/deadline edits cannot mutate `ownerId` or `jobId`.
 7. **No Unverified Accounts**: All user writes require `request.auth.token.email_verified == true`.
+8. **Admin-Only Site Analytics**: `/adminAnalytics/{docId}` strictly restricts `get`, `create`, and `update` to verified `isAdmin()` actors (`list` and `delete` denied), validates exact integer bounds (`>= 0`), bounded `sources` (`<= 15` keys) and `daily` (`<= 31` entries), and enforces `createdAt`/`updatedAt == request.time`.
 
 ## The "Dirty Dozen" Adversarial Payloads (All Must Return `PERMISSION_DENIED`)
 
@@ -23,3 +24,4 @@
 10. **Immutable Field Tampering**: User updates `/users/uid_attacker/applications/app_1` changing `ownerId` or `createdAt`.
 11. **Denial-of-Wallet Oversized Array/String**: User sends `skills` with 61 items or `rawCv` exceeding 40,000 characters.
 12. **Unscoped List Query on Another User's Applications**: User `uid_attacker` runs `getDocs('/users/uid_victim/applications')`.
+13. **Non-Admin Analytics Access / Tampering**: Standard user `uid_attacker` attempts `getDoc('/adminAnalytics/overview')` or `setDoc('/adminAnalytics/overview', ...)`.

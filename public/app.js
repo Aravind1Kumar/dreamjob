@@ -34,6 +34,8 @@ const state = {
   pendingCoffeeJob: null,
   coffeeFallbackTimer: null,
   coffeeUrl: '',
+  gaMeasurementId: '',
+  gaInitializedId: '',
   sortBy: 'match',
   quickFilters: new Set(),
   rawCv: '',
@@ -1019,6 +1021,8 @@ async function triggerPaperPlaneApply({ job, sourceEl = null, cardEl = null, but
     }
   } catch (_) {}
 
+  trackSiteEvent('apply_click');
+
   if (!fromHero && !deferCoffeePrompt) {
     schedulePostApplyCoffee(job);
   }
@@ -1324,10 +1328,164 @@ const COFFEE_APPLY_COUNT_KEY = 'dreamjob_coffee_apply_count';
 const COFFEE_DISMISSED_AT_COUNT_KEY = 'dreamjob_coffee_dismissed_at_count';
 const COFFEE_DEFAULT_URL = 'https://monzo.me/aravindarigela?h=7LFI3_&account_type=personal';
 
+function isValidGaId(raw = '') {
+  return /^G-[A-Z0-9]{4,20}$/.test(String(raw || '').trim().toUpperCase());
+}
+
+function initGoogleAnalytics(rawGaId) {
+  const gaId = String(rawGaId || '').trim().toUpperCase();
+  if (!isValidGaId(gaId) || state.gaInitializedId === gaId) return;
+  state.gaInitializedId = gaId;
+  window.dataLayer = window.dataLayer || [];
+  if (typeof window.gtag !== 'function') {
+    window.gtag = function gtag() {
+      window.dataLayer.push(arguments);
+    };
+  }
+  if (!document.querySelector(`script[data-dreamjob-ga="${gaId}"]`)) {
+    const s = document.createElement('script');
+    s.async = true;
+    s.dataset.dreamjobGa = gaId;
+    s.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gaId)}`;
+    document.head.appendChild(s);
+  }
+  window.gtag('js', new Date());
+  window.gtag('config', gaId);
+}
+
+function inferTrafficSource() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const utm = params.get('utm_source') || params.get('ref') || '';
+    if (utm) return utm.trim().toLowerCase();
+  } catch (_) {}
+  const ref = String(document.referrer || '').toLowerCase();
+  if (!ref) return 'direct';
+  if (ref.includes('whatsapp') || ref.includes('wa.me')) return 'whatsapp';
+  if (ref.includes('linkedin') || ref.includes('lnkd.in')) return 'linkedin';
+  if (ref.includes('instagram')) return 'instagram';
+  if (ref.includes('t.me') || ref.includes('telegram')) return 'telegram';
+  if (ref.includes('discord')) return 'discord';
+  if (ref.includes('google.')) return 'google';
+  if (ref.includes('t.co') || ref.includes('twitter') || ref.includes('x.com')) return 'twitter';
+  try {
+    const host = new URL(ref).hostname;
+    if (host && host !== window.location.hostname) return 'other';
+  } catch (_) {}
+  return 'direct';
+}
+
+function trackSiteEvent(eventType, { isUnique = false, source = '' } = {}) {
+  try {
+    fetch('/api/analytics/event', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        event_type: eventType,
+        is_unique: Boolean(isUnique),
+        source: source || 'direct'
+      }),
+      keepalive: true
+    }).catch(() => {});
+    if (typeof window.gtag === 'function' && eventType !== 'visit') {
+      window.gtag('event', eventType);
+    }
+  } catch (_) {}
+}
+
+function trackInitialPageVisit() {
+  try {
+    if (sessionStorage.getItem('dreamjob_visit_logged') === '1') return;
+    sessionStorage.setItem('dreamjob_visit_logged', '1');
+    const isUnique = localStorage.getItem('dreamjob_unique_visitor') !== '1';
+    if (isUnique) localStorage.setItem('dreamjob_unique_visitor', '1');
+    trackSiteEvent('visit', { isUnique, source: inferTrafficSource() });
+  } catch (_) {}
+}
+
+function renderAdminAnalytics(summary) {
+  if (!summary) return;
+  const visits = Number(summary.totalVisits ?? summary.totals?.visits ?? 0);
+  const unique = Number(summary.uniqueVisitors ?? summary.totals?.uniqueVisitors ?? 0);
+  const applies = Number(summary.applyClicks ?? summary.totals?.applyClicks ?? 0);
+  const coffees = Number(summary.coffeeClicks ?? summary.totals?.coffeeClicks ?? 0);
+
+  if ($('anVisits')) $('anVisits').textContent = visits.toLocaleString();
+  if ($('anUnique')) $('anUnique').textContent = unique.toLocaleString();
+  if ($('anApplies')) {
+    const conv = visits > 0 ? Math.round((applies / visits) * 100) : 0;
+    $('anApplies').textContent = visits > 0 ? `${applies.toLocaleString()} (${conv}%)` : applies.toLocaleString();
+  }
+  if ($('anCoffees')) $('anCoffees').textContent = coffees.toLocaleString();
+
+  const chartEl = $('adminAnalyticsChart');
+  if (chartEl) {
+    const daily = Array.isArray(summary.daily) ? summary.daily.slice(-14) : [];
+    if (!daily.length) {
+      chartEl.innerHTML = '<span class="muted small">Daily visit chart will appear as visitors open DreamJob.</span>';
+    } else {
+      const maxVal = Math.max(1, ...daily.map((d) => Number(d.visits || 0)));
+      chartEl.innerHTML = daily
+        .map((d) => {
+          const v = Number(d.visits || 0);
+          const pct = Math.max(8, Math.round((v / maxVal) * 100));
+          const label = String(d.day || '').slice(5);
+          return `
+            <div class="an-bar-col" title="${escapeHtml(d.day)}: ${v} visits, ${Number(d.applyClicks || 0)} applies">
+              <div class="an-bar-fill" style="height:${pct}%"></div>
+              <span class="an-bar-lbl">${escapeHtml(label)}</span>
+            </div>
+          `;
+        })
+        .join('');
+    }
+  }
+
+  const srcEl = $('adminAnalyticsSources');
+  if (srcEl) {
+    const entries = Object.entries(summary.sources || {}).sort((a, b) => Number(b[1]) - Number(a[1]));
+    if (!entries.length) {
+      srcEl.innerHTML = '<span class="muted small">No visits recorded yet.</span>';
+    } else {
+      srcEl.innerHTML = entries
+        .map(([name, count]) => `
+          <span class="an-source-item">
+            <strong>${escapeHtml(name)}</strong>
+            <span class="muted">${Number(count || 0).toLocaleString()}</span>
+          </span>
+        `)
+        .join('');
+    }
+  }
+}
+
+async function loadAndRenderAdminAnalytics({ showFeedback = false } = {}) {
+  if (!state.isAdmin) return;
+  const fb = getFb();
+  try {
+    const idToken = fb ? await fb.getIdToken() : '';
+    const headers = idToken ? { Authorization: `Bearer ${idToken}` } : {};
+    const res = await fetch('/api/analytics/summary', { headers });
+    const serverSummary = res.ok ? await res.json() : null;
+    let merged = null;
+    if (fb?.syncAndGetAdminAnalytics) {
+      try {
+        merged = await fb.syncAndGetAdminAnalytics(serverSummary);
+      } catch (_) {}
+    }
+    renderAdminAnalytics(merged || serverSummary);
+    if (showFeedback) showToast('Analytics refreshed', 'success');
+  } catch (err) {
+    if (showFeedback) showToast(err.message || 'Could not load analytics');
+  }
+}
+
 async function loadSupportConfig() {
   try {
     const cfg = await api('/api/support-config');
     state.coffeeUrl = isValidHttpUrl(cfg?.coffee_url) ? cfg.coffee_url : '';
+    state.gaMeasurementId = isValidGaId(cfg?.ga_measurement_id) ? cfg.ga_measurement_id.toUpperCase() : '';
+    if (state.gaMeasurementId) initGoogleAnalytics(state.gaMeasurementId);
   } catch (_) {}
 }
 
@@ -4874,9 +5032,15 @@ async function loadProfile() {
       $('sAdzunaId').value = settings.adzuna_app_id || '';
       if ($('sCoffeeUrl')) $('sCoffeeUrl').value = settings.coffee_url || '';
       if (isValidHttpUrl(settings.coffee_url)) state.coffeeUrl = settings.coffee_url;
+      if ($('sGaMeasurementId')) $('sGaMeasurementId').value = settings.ga_measurement_id || '';
+      if (isValidGaId(settings.ga_measurement_id)) {
+        state.gaMeasurementId = settings.ga_measurement_id.toUpperCase();
+        initGoogleAnalytics(state.gaMeasurementId);
+      }
       $('sAiKeyBadge').textContent = settings.ai_api_key_set ? '(Configured)' : '(Optional)';
       $('sAdzunaBadge').textContent = settings.adzuna_app_key_set ? '(Configured)' : '';
       $('sReedBadge').textContent = settings.reed_api_key_set ? '(Configured)' : '';
+      loadAndRenderAdminAnalytics();
     } catch (_) {}
   }
 }
@@ -5303,10 +5467,26 @@ function wireEvents() {
   $('btnCoffeeLater')?.addEventListener('click', () => closeCoffeeModal({ rememberLater: true }));
   $('btnCoffeeNever')?.addEventListener('click', () => closeCoffeeModal({ optOut: true }));
   $('btnBuyCoffeeCta')?.addEventListener('click', () => {
+    trackSiteEvent('coffee_click');
     setTimeout(() => {
       closeCoffeeModal({ rememberLater: true });
       showToast('Thank you so much for supporting DreamJob! 💛', 'success');
     }, 150);
+  });
+  $('btnRefreshAdminAnalytics')?.addEventListener('click', () => {
+    loadAndRenderAdminAnalytics({ showFeedback: true });
+  });
+  document.querySelectorAll('.btn-copy-utm').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const utm = btn.dataset.utm || 'whatsapp';
+      const trackedUrl = `${window.location.origin}/?utm_source=${encodeURIComponent(utm)}`;
+      try {
+        await navigator.clipboard.writeText(trackedUrl);
+        showToast(`Copied ${utm} share link`, 'success');
+      } catch {
+        showToast(trackedUrl);
+      }
+    });
   });
   $('btnCoffeeOpenAdminSetup')?.addEventListener('click', () => {
     closeCoffeeModal();
@@ -5438,12 +5618,18 @@ function wireEvents() {
       showToast('Support URL must start with http:// or https://');
       return;
     }
+    const gaRaw = ($('sGaMeasurementId')?.value || '').trim().toUpperCase();
+    if (gaRaw && !isValidGaId(gaRaw)) {
+      showToast('Google Analytics ID must look like G-XXXXXXXXXX');
+      return;
+    }
     const payload = {
       ai_provider: $('sAiProvider').value,
       ai_base_url: $('sAiBaseUrl').value.trim(),
       ai_model: $('sAiModel').value.trim(),
       adzuna_app_id: $('sAdzunaId').value.trim(),
-      coffee_url: coffeeRaw
+      coffee_url: coffeeRaw,
+      ga_measurement_id: gaRaw
     };
     if ($('sAiKey').value.trim()) payload.ai_api_key = $('sAiKey').value.trim();
     if ($('sAdzunaKey').value.trim()) payload.adzuna_app_key = $('sAdzunaKey').value.trim();
@@ -5451,6 +5637,8 @@ function wireEvents() {
     try {
       const saved = await api('/api/settings', { method: 'PUT', body: JSON.stringify(payload) });
       state.coffeeUrl = isValidHttpUrl(saved?.coffee_url) ? saved.coffee_url : '';
+      state.gaMeasurementId = isValidGaId(saved?.ga_measurement_id) ? saved.ga_measurement_id.toUpperCase() : '';
+      if (state.gaMeasurementId) initGoogleAnalytics(state.gaMeasurementId);
       $('settingsSaveMsg').textContent = 'Admin settings saved.';
       $('settingsSaveMsg').classList.remove('hidden');
     } catch (err) {
@@ -5862,6 +6050,7 @@ window.addEventListener('dreamjob:auth-changed', async (e) => {
   // Start rotating the frame-0 flight loader caption & fetch jobs + support config immediately in parallel with Firebase Auth
   startLoaderMessageCycle();
   loadSupportConfig();
+  trackInitialPageVisit();
   const initialJobsPromise = loadJobs(false);
 
   // Hydrate Firebase Auth & private user data without blocking initial job render
