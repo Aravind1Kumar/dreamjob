@@ -131,6 +131,7 @@ function renderAuthUi() {
   $('trackerAuthBanner')?.classList.toggle('hidden', Boolean(user));
   $('profileAuthBanner')?.classList.toggle('hidden', Boolean(user));
   $('adminAdvancedBox')?.classList.toggle('hidden', !state.isAdmin);
+  $('pnavAdminLink')?.classList.toggle('hidden', !state.isAdmin);
   document.querySelectorAll('.admin-only-src').forEach((el) => {
     el.classList.toggle('hidden', !state.isAdmin);
   });
@@ -1480,10 +1481,46 @@ async function loadAndRenderAdminAnalytics({ showFeedback = false } = {}) {
   }
 }
 
+function getSafeCoffeeUrl() {
+  return isValidHttpUrl(state.coffeeUrl) ? state.coffeeUrl : COFFEE_DEFAULT_URL;
+}
+
+function syncCoffeeCtaLinks() {
+  const safeCoffeeUrl = getSafeCoffeeUrl();
+  ['btnBuyCoffeeCta', 'homeBuyCoffeeCta', 'studioBuyCoffeeCta', 'midFeedBuyCoffeeCta'].forEach((id) => {
+    const el = $(id);
+    if (el) el.href = safeCoffeeUrl;
+  });
+  return safeCoffeeUrl;
+}
+
+function midFeedCoffeeCardHtml() {
+  const safeUrl = escapeHtml(getSafeCoffeeUrl());
+  return `
+    <aside id="midFeedCoffeeCard" class="card home-coffee-card" aria-label="Support DreamJob">
+      <div class="home-coffee-left">
+        <div class="home-coffee-icon" aria-hidden="true">☕</div>
+        <div class="home-coffee-copy">
+          <span class="home-coffee-kicker">Built solo in the UK · 100% Free &amp; Ad-Free</span>
+          <strong>Found a real sponsored role? Help keep DreamJob running</strong>
+          <p class="muted small">Built by Arvind so UK students &amp; international grads don't waste hours on dead or non-sponsoring links. Give whatever you like in 10 seconds via Monzo, Apple Pay or card (no sign-up).</p>
+        </div>
+      </div>
+      <div class="home-coffee-actions">
+        <a id="midFeedBuyCoffeeCta" href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="btn coffee-cta magnetic">
+          Buy Arvind a coffee ☕
+        </a>
+        <span class="coffee-pay-meta">Monzo · Apple Pay · Card</span>
+      </div>
+    </aside>
+  `;
+}
+
 async function loadSupportConfig() {
   try {
     const cfg = await api('/api/support-config');
     state.coffeeUrl = isValidHttpUrl(cfg?.coffee_url) ? cfg.coffee_url : '';
+    syncCoffeeCtaLinks();
     state.gaMeasurementId = isValidGaId(cfg?.ga_measurement_id) ? cfg.ga_measurement_id.toUpperCase() : '';
     if (state.gaMeasurementId) initGoogleAnalytics(state.gaMeasurementId);
   } catch (_) {}
@@ -1511,9 +1548,7 @@ function shouldAutoPromptCoffee() {
 function openCoffeeModal(job = null, { manual = false } = {}) {
   const modal = $('coffeeModal');
   if (!modal) return;
-  const safeCoffeeUrl = isValidHttpUrl(state.coffeeUrl) ? state.coffeeUrl : COFFEE_DEFAULT_URL;
-  const cta = $('btnBuyCoffeeCta');
-  if (cta) cta.href = safeCoffeeUrl;
+  syncCoffeeCtaLinks();
 
   const titleEl = $('coffeeModalTitle');
   const subEl = $('coffeeModalSub');
@@ -1528,9 +1563,9 @@ function openCoffeeModal(job = null, { manual = false } = {}) {
   }
   if (subEl) {
     if (job?.title) {
-      subEl.textContent = `Your application for ${job.title} is on its way. DreamJob stays 100% free & ad-free for students and grads — if it helped you apply today, buying a coffee helps keep live UK feeds and servers running.`;
+      subEl.textContent = `Your application for ${job.title} is on its way. Built solo by Arvind in the UK so international students & grads never waste hours on dead or non-sponsoring links — give whatever you like in 10 seconds via Monzo, Apple Pay or card (no sign-up).`;
     } else {
-      subEl.textContent = 'DreamJob is built solo to keep UK visa-sponsored roles, CV tailoring, and tracking free for every student and grad. If it helped you apply today, buying a coffee helps keep the live feeds & servers brewing.';
+      subEl.textContent = 'Built solo by Arvind in the UK to keep visa-sponsored roles, CV tailoring, and tracking 100% free for every student and grad. Give whatever you like in 10 seconds via Monzo, Apple Pay or card (no sign-up).';
     }
   }
 
@@ -2415,10 +2450,12 @@ function renderJobsList(data) {
 
   const listEl = $('jobsList');
   const internWrap = $('internshipsContainer');
+  const bottomCoffeeCard = $('homeCoffeeCard');
 
   if (state.section === 'internships') {
     listEl.classList.add('hidden');
     internWrap.classList.remove('hidden');
+    bottomCoffeeCard?.classList.remove('hidden');
 
     const summerJobs = jobs.filter((j) => (j.internship_type || 'Internship') === 'Summer Internship');
     const otherJobs = jobs.filter((j) => (j.internship_type || 'Internship') !== 'Summer Internship');
@@ -2442,10 +2479,15 @@ function renderJobsList(data) {
     listEl.classList.remove('hidden');
 
     if (!jobs.length) {
+      bottomCoffeeCard?.classList.remove('hidden');
       listEl.innerHTML = emptyJobsHtml();
     } else {
+      bottomCoffeeCard?.classList.add('hidden');
       const slice = jobs.slice(0, state.pageLimit);
-      let html = slice.map((j, i) => jobCardHtml(j, i)).join('');
+      const midSplit = Math.min(6, slice.length);
+      const firstHalf = slice.slice(0, midSplit).map((j, i) => jobCardHtml(j, i)).join('');
+      const secondHalf = slice.slice(midSplit).map((j, i) => jobCardHtml(j, i + midSplit)).join('');
+      let html = `${firstHalf}${midFeedCoffeeCardHtml()}${secondHalf}`;
       if (jobs.length > state.pageLimit) {
         const remaining = jobs.length - state.pageLimit;
         html += `
@@ -2458,6 +2500,10 @@ function renderJobsList(data) {
       }
       listEl.innerHTML = html;
       bindJobCardEvents(listEl);
+      $('midFeedBuyCoffeeCta')?.addEventListener('click', () => {
+        trackSiteEvent('coffee_click');
+        setTimeout(() => showToast('Thank you so much for supporting DreamJob! 💛', 'success'), 150);
+      });
       $('btnLoadMoreJobs')?.addEventListener('click', () => {
         state.pageLimit += 60;
         renderJobsList(data);
@@ -5121,6 +5167,10 @@ function initProfileAutoBind() {
       document.querySelectorAll('.pnav-link').forEach((l) => l.classList.remove('active'));
       link.classList.add('active');
       const sec = $(link.dataset.psec);
+      if (link.dataset.psec === 'adminAdvancedBox' && sec) {
+        sec.open = true;
+        loadAndRenderAdminAnalytics();
+      }
       sec?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   });
@@ -5463,6 +5513,13 @@ function wireEvents() {
   $('btnDismissPrivacyModal')?.addEventListener('click', () => $('privacyModal')?.classList.add('hidden'));
 
   $('btnOpenCoffeeModal')?.addEventListener('click', () => openCoffeeModal(null, { manual: true }));
+  $('btnHeroBuyCoffee')?.addEventListener('click', () => openCoffeeModal(null, { manual: true }));
+  ['homeBuyCoffeeCta', 'studioBuyCoffeeCta'].forEach((id) => {
+    $(id)?.addEventListener('click', () => {
+      trackSiteEvent('coffee_click');
+      setTimeout(() => showToast('Thank you so much for supporting DreamJob! 💛', 'success'), 150);
+    });
+  });
   $('btnCloseCoffeeModal')?.addEventListener('click', () => closeCoffeeModal({ rememberLater: true }));
   $('btnCoffeeLater')?.addEventListener('click', () => closeCoffeeModal({ rememberLater: true }));
   $('btnCoffeeNever')?.addEventListener('click', () => closeCoffeeModal({ optOut: true }));
@@ -5637,6 +5694,7 @@ function wireEvents() {
     try {
       const saved = await api('/api/settings', { method: 'PUT', body: JSON.stringify(payload) });
       state.coffeeUrl = isValidHttpUrl(saved?.coffee_url) ? saved.coffee_url : '';
+      syncCoffeeCtaLinks();
       state.gaMeasurementId = isValidGaId(saved?.ga_measurement_id) ? saved.ga_measurement_id.toUpperCase() : '';
       if (state.gaMeasurementId) initGoogleAnalytics(state.gaMeasurementId);
       $('settingsSaveMsg').textContent = 'Admin settings saved.';

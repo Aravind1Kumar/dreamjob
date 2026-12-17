@@ -720,6 +720,7 @@ html[data-theme="dark"] .fc-ring { color: #F5CE7A; background: rgba(233, 184, 90
   .h-stat-lbl { font-size: 0.7rem; }
   .hero-bottom-bar .actions-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .hero-bottom-bar .actions-row .btn { width: 100%; }
+  .hero-bottom-bar .actions-row .coffee-hero-btn { grid-column: 1 / -1; }
   .hero-floating-cards {
     display: flex; flex-wrap: nowrap; gap: 12px;
     overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch;
@@ -2628,6 +2629,133 @@ html[data-theme="dark"] .vc-status.is-no { color: #fda4af; }
 .coffee-footer-btn {
   color: var(--gold-text);
   font-weight: 700;
+}
+.btn.coffee-hero-btn {
+  background: linear-gradient(135deg, rgba(254, 243, 199, 0.92), rgba(253, 230, 138, 0.85));
+  color: #854d0e;
+  border-color: rgba(245, 158, 11, 0.45);
+  font-weight: 700;
+  box-shadow: 0 6px 14px rgba(245, 158, 11, 0.14);
+}
+.btn.coffee-hero-btn:hover {
+  transform: translateY(-1px);
+  border-color: rgba(217, 119, 6, 0.65);
+  box-shadow: 0 10px 20px rgba(245, 158, 11, 0.22);
+}
+html[data-theme="dark"] .btn.coffee-hero-btn {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.22), rgba(217, 119, 6, 0.16));
+  color: #fde68a;
+  border-color: rgba(245, 158, 11, 0.45);
+}
+.home-coffee-card {
+  margin-top: 26px;
+  padding: 18px 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  background: radial-gradient(circle at left center, rgba(233, 184, 90, 0.16), transparent 52%), var(--surface-solid);
+  border: 1px solid rgba(233, 184, 90, 0.38);
+}
+.jobs-grid .home-coffee-card {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+  margin-bottom: 4px;
+}
+.home-coffee-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.home-coffee-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  font-size: 1.45rem;
+  flex-shrink: 0;
+  background: linear-gradient(145deg, #fde68a, #f59e0b);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  box-shadow: 0 8px 18px rgba(245, 158, 11, 0.2), inset 0 2px 3px rgba(255, 255, 255, 0.6);
+}
+.home-coffee-kicker {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--gold-text);
+  margin-bottom: 2px;
+}
+.home-coffee-copy strong {
+  display: block;
+  font-size: 1.02rem;
+  margin-bottom: 3px;
+}
+.home-coffee-copy p {
+  margin: 0;
+  line-height: 1.48;
+}
+.home-coffee-actions {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+.coffee-pay-meta {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.studio-coffee-bar {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: radial-gradient(circle at left center, rgba(233, 184, 90, 0.14), transparent 58%), var(--surface-2);
+  border: 1px solid rgba(233, 184, 90, 0.34);
+}
+.studio-coffee-copy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.studio-coffee-emoji {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-size: 1.05rem;
+  flex-shrink: 0;
+  background: linear-gradient(145deg, #fde68a, #f59e0b);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+}
+.studio-coffee-copy strong {
+  display: block;
+  font-size: 0.86rem;
+  line-height: 1.25;
+}
+.studio-coffee-copy span.small {
+  display: block;
+  font-size: 0.76rem;
+  line-height: 1.35;
+}
+@media (max-width: 640px) {
+  .home-coffee-card { padding: 16px; }
+  .home-coffee-actions, .home-coffee-actions .btn { width: 100%; justify-content: center; }
+  .studio-coffee-bar .btn { width: 100%; justify-content: center; }
 }
 .coffee-modal-card {
   position: relative;

@@ -275,6 +275,7 @@
                 <img src="/assets/paper-plane.svg" alt="" class="plane-icon" aria-hidden="true" />
                 <span id="syncBtnLabel">Sync Live Jobs</span>
               </button>
+              <button type="button" class="btn coffee-hero-btn small magnetic" id="btnHeroBuyCoffee">☕ Buy me a coffee</button>
             </div>
           </div>
 
@@ -614,6 +615,24 @@
           <div id="mapJobsList" class="jobs-grid map-jobs-grid"></div>
         </div>
       </div>
+
+      <!-- HOME PAGE SUPPORT CARD (SHOWN WHEN MID-FEED CARD IS NOT ACTIVE) -->
+      <section id="homeCoffeeCard" class="card home-coffee-card reveal-section" aria-label="Support DreamJob">
+        <div class="home-coffee-left">
+          <div class="home-coffee-icon" aria-hidden="true">☕</div>
+          <div class="home-coffee-copy">
+            <span class="home-coffee-kicker">Built solo in the UK · 100% Free &amp; Ad-Free</span>
+            <strong>Found a real sponsored role? Keep DreamJob running</strong>
+            <p class="muted small">Built by Arvind so UK students &amp; international grads don't waste hours on dead or non-sponsoring links. Give whatever you like in 10 seconds via Monzo, Apple Pay or card (no sign-up).</p>
+          </div>
+        </div>
+        <div class="home-coffee-actions">
+          <a id="homeBuyCoffeeCta" href="https://monzo.me/aravindarigela?h=7LFI3_&amp;account_type=personal" target="_blank" rel="noopener noreferrer" class="btn coffee-cta magnetic">
+            Buy Arvind a coffee ☕
+          </a>
+          <span class="coffee-pay-meta">Monzo · Apple Pay · Card</span>
+        </div>
+      </section>
     </main>
   </section>
 
@@ -772,6 +791,18 @@
                 </div>
               </div>
               <iframe id="cvPreviewFrame" title="Tailored CV Preview"></iframe>
+              <div id="studioCoffeeBar" class="studio-coffee-bar">
+                <div class="studio-coffee-copy">
+                  <span class="studio-coffee-emoji" aria-hidden="true">☕</span>
+                  <div>
+                    <strong>Saved you time tailoring your CV?</strong>
+                    <span class="muted small">10-sec tip of any amount via Monzo, Apple Pay or card keeps DreamJob free for UK students.</span>
+                  </div>
+                </div>
+                <a id="studioBuyCoffeeCta" href="https://monzo.me/aravindarigela?h=7LFI3_&amp;account_type=personal" target="_blank" rel="noopener noreferrer" class="btn coffee-cta small magnetic">
+                  Buy a coffee ☕
+                </a>
+              </div>
             </div>
           </div>
         </div>
@@ -890,6 +921,7 @@
             <a href="#sec-experience" class="pnav-link" data-psec="sec-experience">2. Education &amp; Experience</a>
             <a href="#sec-skills" class="pnav-link" data-psec="sec-skills">3. Core Skills</a>
             <a href="#sec-visa" class="pnav-link" data-psec="sec-visa">4. Visa &amp; Work Rights</a>
+            <a href="#adminAdvancedBox" id="pnavAdminLink" class="pnav-link hidden" data-psec="adminAdvancedBox">5. Admin &amp; Analytics</a>
           </nav>
         </aside>
 
@@ -1344,11 +1376,11 @@
       <button type="button" class="btn ghost small coffee-close-btn" id="btnCloseCoffeeModal" aria-label="Close support dialog">✕</button>
       <div class="coffee-hero-wrap">
         <div class="coffee-hero-icon" aria-hidden="true">☕</div>
-        <span class="coffee-kicker">DreamJob · 100% Free &amp; Ad-Free</span>
+        <span class="coffee-kicker">Built Solo by Arvind · 100% Free &amp; Ad-Free</span>
       </div>
       <h3 id="coffeeModalTitle" class="coffee-title">Best of luck with your application!</h3>
       <p id="coffeeModalSub" class="coffee-sub">
-        DreamJob is built solo to keep UK visa-sponsored roles, CV tailoring, and tracking free for every student and grad. If it helped you apply today, buying a coffee helps keep the live feeds &amp; servers brewing.
+        Built in the UK so students &amp; international grads never waste hours on dead or non-sponsoring links. Give whatever you like in 10 seconds via Monzo, Apple Pay or card (no sign-up).
       </p>
       <div id="coffeeAppliedCountNote" class="coffee-milestone hidden"></div>
       <div id="coffeeAdminHint" class="banner hidden" style="margin-top:10px; font-size:0.8rem;">
@@ -1357,10 +1389,11 @@
       </div>
       <div class="coffee-actions">
         <a id="btnBuyCoffeeCta" href="https://monzo.me/aravindarigela?h=7LFI3_&amp;account_type=personal" target="_blank" rel="noopener noreferrer" class="btn coffee-cta magnetic">
-          Buy me a coffee ☕
+          Buy Arvind a coffee ☕
         </a>
         <button type="button" class="btn secondary" id="btnCoffeeLater">Maybe later</button>
       </div>
+      <div class="coffee-pay-meta" style="margin-top:10px;">Monzo · Apple Pay · Card · 10 sec</div>
       <button type="button" class="coffee-optout-btn" id="btnCoffeeNever">Don't ask me after applying</button>
     </div>
   </div>
