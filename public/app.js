@@ -1322,7 +1322,7 @@ function setActiveSection(section) {
 const COFFEE_OPT_OUT_KEY = 'dreamjob_coffee_opt_out';
 const COFFEE_APPLY_COUNT_KEY = 'dreamjob_coffee_apply_count';
 const COFFEE_DISMISSED_AT_COUNT_KEY = 'dreamjob_coffee_dismissed_at_count';
-const COFFEE_DEFAULT_URL = 'https://buymeacoffee.com/';
+const COFFEE_DEFAULT_URL = 'https://monzo.me/aravindarigela?h=7LFI3_&account_type=personal';
 
 async function loadSupportConfig() {
   try {

@@ -256,6 +256,7 @@ function seedDefaults(db) {
     }
   }
 
+  const DEFAULT_COFFEE_URL = 'https://monzo.me/aravindarigela?h=7LFI3_&account_type=personal';
   const defaultSettings = {
     ai_provider: 'none', // 'none' | 'gemini' | 'openai_compatible'
     ai_api_key: '',
@@ -264,12 +265,13 @@ function seedDefaults(db) {
     adzuna_app_id: '',
     adzuna_app_key: '',
     reed_api_key: '',
-    coffee_url: ''
+    coffee_url: DEFAULT_COFFEE_URL
   };
   const insertSetting = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
   for (const [k, v] of Object.entries(defaultSettings)) {
     insertSetting.run(k, v);
   }
+  db.prepare("UPDATE settings SET value = ? WHERE key = 'coffee_url' AND (value IS NULL OR value = '')").run(DEFAULT_COFFEE_URL);
 }
 
 export function getSettings(db) {
