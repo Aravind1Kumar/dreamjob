@@ -2625,6 +2625,107 @@ html[data-theme="dark"] .vc-status.is-no { color: #fda4af; }
   color: var(--indigo);
 }
 
+.coffee-footer-btn {
+  color: var(--gold-text);
+  font-weight: 700;
+}
+.coffee-modal-card {
+  position: relative;
+  max-width: 460px;
+  text-align: center;
+  padding: 28px 26px 22px;
+  background: radial-gradient(circle at top center, rgba(233, 184, 90, 0.14), transparent 58%), var(--surface-solid);
+  border: 1px solid rgba(233, 184, 90, 0.35);
+}
+.coffee-close-btn {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+.coffee-hero-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.coffee-hero-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 20px;
+  display: grid;
+  place-items: center;
+  font-size: 1.9rem;
+  background: linear-gradient(145deg, #fde68a, #f59e0b);
+  box-shadow: 0 10px 24px rgba(245, 158, 11, 0.25), inset 0 2px 4px rgba(255, 255, 255, 0.65);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+}
+.coffee-kicker {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--gold-text);
+}
+.coffee-title {
+  margin: 0 0 8px;
+  font-size: 1.32rem;
+  line-height: 1.25;
+}
+.coffee-sub {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.coffee-milestone {
+  margin: 14px auto 0;
+  padding: 7px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.coffee-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+.btn.coffee-cta {
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  color: #fff;
+  border-color: rgba(217, 119, 6, 0.55);
+  box-shadow: 0 8px 20px rgba(217, 119, 6, 0.28);
+  text-decoration: none;
+}
+.btn.coffee-cta:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 24px rgba(217, 119, 6, 0.36);
+}
+.coffee-optout-btn {
+  margin-top: 14px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+  padding: 4px 8px;
+}
+.coffee-optout-btn:hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important; animation-iteration-count: 1 !important;

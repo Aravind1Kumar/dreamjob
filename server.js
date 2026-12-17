@@ -32,6 +32,20 @@ function sendJson(res, status, payload) {
   res.end(JSON.stringify(payload));
 }
 
+function sanitizeHttpUrl(raw = '') {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '';
+  try {
+    const u = new URL(trimmed);
+    if (u.protocol === 'http:' || u.protocol === 'https:') {
+      return u.toString();
+    }
+  } catch {
+    return '';
+  }
+  return '';
+}
+
 async function readBody(req) {
   if (req.body !== undefined && req.body !== null) {
     if (typeof req.body === 'string') return req.body ? JSON.parse(req.body) : {};
@@ -273,7 +287,19 @@ export function createRequestHandler({ dbPath, linkFetcher = fetch, contactFetch
           applications: db.prepare('SELECT COUNT(*) AS c FROM applications').get().c,
           boards: db.prepare('SELECT COUNT(*) AS c FROM ats_boards WHERE enabled = 1').get().c
         };
-        return sendJson(res, 200, { ok: true, counts });
+        const settings = getSettings(db);
+        return sendJson(res, 200, {
+          ok: true,
+          counts,
+          supportCoffeeUrl: sanitizeHttpUrl(settings.coffee_url || '')
+        });
+      }
+
+      if (pathname === '/api/support-config' && req.method === 'GET') {
+        const settings = getSettings(db);
+        return sendJson(res, 200, {
+          coffee_url: sanitizeHttpUrl(settings.coffee_url || '')
+        });
       }
 
       if (pathname === '/api/contacts/status' && req.method === 'GET') {
@@ -329,6 +355,7 @@ export function createRequestHandler({ dbPath, linkFetcher = fetch, contactFetch
         // Mask secret keys when returning to UI, while indicating presence
         return sendJson(res, 200, {
           ...s,
+          coffee_url: sanitizeHttpUrl(s.coffee_url || ''),
           ai_api_key_set: Boolean(s.ai_api_key),
           ai_api_key: '',
           adzuna_app_key_set: Boolean(s.adzuna_app_key),
@@ -345,6 +372,17 @@ export function createRequestHandler({ dbPath, linkFetcher = fetch, contactFetch
           // Only overwrite secret fields if user typed a new non-empty value or explicitly cleared
           if (['ai_api_key', 'adzuna_app_key', 'reed_api_key'].includes(k)) {
             if (typeof v === 'string' && v.trim() !== '') patch[k] = v;
+          } else if (k === 'coffee_url') {
+            const rawCoffee = String(v ?? '').trim();
+            if (!rawCoffee) {
+              patch.coffee_url = '';
+            } else {
+              const cleanCoffee = sanitizeHttpUrl(rawCoffee);
+              if (!cleanCoffee) {
+                return sendJson(res, 400, { error: 'Support URL must start with http:// or https://' });
+              }
+              patch.coffee_url = cleanCoffee;
+            }
           } else if (typeof v === 'string') {
             patch[k] = v;
           }
@@ -353,6 +391,7 @@ export function createRequestHandler({ dbPath, linkFetcher = fetch, contactFetch
         const s = getSettings(db);
         return sendJson(res, 200, {
           ...s,
+          coffee_url: sanitizeHttpUrl(s.coffee_url || ''),
           ai_api_key_set: Boolean(s.ai_api_key),
           ai_api_key: '',
           adzuna_app_key_set: Boolean(s.adzuna_app_key),

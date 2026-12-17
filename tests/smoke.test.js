@@ -156,11 +156,29 @@ test('profile update, settings masking, and ATS board CRUD work', async () => {
   const setRes = await fetch(`${baseUrl}/api/settings`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ai_provider: 'gemini', ai_api_key: 'secret-demo-key' })
+    body: JSON.stringify({
+      ai_provider: 'gemini',
+      ai_api_key: 'secret-demo-key',
+      coffee_url: 'https://buymeacoffee.com/dreamjobtest'
+    })
   });
   const settings = await setRes.json();
   assert.equal(settings.ai_api_key_set, true);
   assert.equal(settings.ai_api_key, '');
+  assert.equal(settings.coffee_url, 'https://buymeacoffee.com/dreamjobtest');
+
+  const supRes = await fetch(`${baseUrl}/api/support-config`);
+  assert.equal(supRes.status, 200);
+  const supCfg = await supRes.json();
+  assert.equal(supCfg.coffee_url, 'https://buymeacoffee.com/dreamjobtest');
+  assert.equal(supCfg.ai_api_key, undefined);
+
+  const badCoffeeRes = await fetch(`${baseUrl}/api/settings`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ coffee_url: 'javascript:alert(1)' })
+  });
+  assert.equal(badCoffeeRes.status, 400);
 });
 
 test('expired application dates are rejected before adding to jobs section', async () => {

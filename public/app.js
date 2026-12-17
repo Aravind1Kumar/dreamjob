@@ -31,6 +31,9 @@ const state = {
   heroSwapTimer: null,
   inFlightIds: new Set(),
   pendingHeroApply: null,
+  pendingCoffeeJob: null,
+  coffeeFallbackTimer: null,
+  coffeeUrl: '',
   sortBy: 'match',
   quickFilters: new Set(),
   rawCv: '',
@@ -939,7 +942,7 @@ function launchOfferCelebration() {
   requestAnimationFrame(step);
 }
 
-async function triggerPaperPlaneApply({ job, sourceEl = null, cardEl = null, buttonEl = null, fromHero = false, onApplied = null }) {
+async function triggerPaperPlaneApply({ job, sourceEl = null, cardEl = null, buttonEl = null, fromHero = false, deferCoffeePrompt = false, onApplied = null }) {
   if (!job || state.inFlightIds.has(job.id)) return;
 
   if (!isValidHttpUrl(job.apply_url)) {
@@ -1004,7 +1007,7 @@ async function triggerPaperPlaneApply({ job, sourceEl = null, cardEl = null, but
     if (fromHero) {
       const keepExisting = existingApp && ['Applied', 'Assessment / OA', 'Interview', 'Offer'].includes(existingApp.status);
       const nextStatus = keepExisting ? existingApp.status : 'Ready to Apply';
-      await setJobStatus(job.id, nextStatus, { toast: 'Application on its way', withLogo: true });
+      await setJobStatus(job.id, nextStatus, { toast: 'Application on its way', withLogo: true, skipCoffee: true });
       if (!keepExisting) state.pendingHeroApply = job;
     } else if (onApplied) {
       await onApplied();
@@ -1012,9 +1015,13 @@ async function triggerPaperPlaneApply({ job, sourceEl = null, cardEl = null, but
       const nextStatus = existingApp && ['Assessment / OA', 'Interview', 'Offer'].includes(existingApp.status)
         ? existingApp.status
         : 'Applied';
-      await setJobStatus(job.id, nextStatus, { toast: 'Application on its way', withLogo: true });
+      await setJobStatus(job.id, nextStatus, { toast: 'Application on its way', withLogo: true, skipCoffee: true });
     }
   } catch (_) {}
+
+  if (!fromHero && !deferCoffeePrompt) {
+    schedulePostApplyCoffee(job);
+  }
 
   try {
     const check = await api('/api/jobs/check-url', {
@@ -1310,6 +1317,128 @@ function setActiveSection(section) {
   document.querySelectorAll('.cat-card').forEach((c) => c.classList.toggle('active', c.dataset.section === section));
   $('btnShowAllSections')?.classList.toggle('active', section === 'all');
   loadJobs();
+}
+
+const COFFEE_OPT_OUT_KEY = 'dreamjob_coffee_opt_out';
+const COFFEE_APPLY_COUNT_KEY = 'dreamjob_coffee_apply_count';
+const COFFEE_DISMISSED_AT_COUNT_KEY = 'dreamjob_coffee_dismissed_at_count';
+const COFFEE_DEFAULT_URL = 'https://buymeacoffee.com/';
+
+async function loadSupportConfig() {
+  try {
+    const cfg = await api('/api/support-config');
+    state.coffeeUrl = isValidHttpUrl(cfg?.coffee_url) ? cfg.coffee_url : '';
+  } catch (_) {}
+}
+
+function getCoffeeApplyCount() {
+  return Number(localStorage.getItem(COFFEE_APPLY_COUNT_KEY) || 0) || 0;
+}
+
+function incrementCoffeeApplyCount() {
+  const next = getCoffeeApplyCount() + 1;
+  localStorage.setItem(COFFEE_APPLY_COUNT_KEY, String(next));
+  return next;
+}
+
+function shouldAutoPromptCoffee() {
+  if (localStorage.getItem(COFFEE_OPT_OUT_KEY) === '1') return false;
+  const modal = $('coffeeModal');
+  if (modal && !modal.classList.contains('hidden')) return false;
+  const dismissedAt = Number(localStorage.getItem(COFFEE_DISMISSED_AT_COUNT_KEY) || 0) || 0;
+  if (dismissedAt === 0) return true;
+  return getCoffeeApplyCount() - dismissedAt >= 2;
+}
+
+function openCoffeeModal(job = null, { manual = false } = {}) {
+  const modal = $('coffeeModal');
+  if (!modal) return;
+  const safeCoffeeUrl = isValidHttpUrl(state.coffeeUrl) ? state.coffeeUrl : COFFEE_DEFAULT_URL;
+  const cta = $('btnBuyCoffeeCta');
+  if (cta) cta.href = safeCoffeeUrl;
+
+  const titleEl = $('coffeeModalTitle');
+  const subEl = $('coffeeModalSub');
+  if (titleEl) {
+    if (job?.company) {
+      titleEl.textContent = `Applied to ${job.company}! Best of luck 🎉`;
+    } else if (manual) {
+      titleEl.textContent = 'Keep DreamJob brewing ☕';
+    } else {
+      titleEl.textContent = 'Best of luck with your application!';
+    }
+  }
+  if (subEl) {
+    if (job?.title) {
+      subEl.textContent = `Your application for ${job.title} is on its way. DreamJob stays 100% free & ad-free for students and grads — if it helped you apply today, buying a coffee helps keep live UK feeds and servers running.`;
+    } else {
+      subEl.textContent = 'DreamJob is built solo to keep UK visa-sponsored roles, CV tailoring, and tracking free for every student and grad. If it helped you apply today, buying a coffee helps keep the live feeds & servers brewing.';
+    }
+  }
+
+  const count = getCoffeeApplyCount();
+  const countEl = $('coffeeAppliedCountNote');
+  if (countEl) {
+    if (count >= 1) {
+      countEl.textContent = `✈ ${count} application${count === 1 ? '' : 's'} launched via DreamJob`;
+      countEl.classList.remove('hidden');
+    } else {
+      countEl.classList.add('hidden');
+    }
+  }
+
+  const adminHint = $('coffeeAdminHint');
+  if (adminHint) {
+    adminHint.classList.toggle('hidden', !(state.isAdmin && !isValidHttpUrl(state.coffeeUrl)));
+  }
+
+  modal.classList.remove('hidden');
+}
+
+function closeCoffeeModal({ rememberLater = false, optOut = false } = {}) {
+  $('coffeeModal')?.classList.add('hidden');
+  if (optOut) {
+    localStorage.setItem(COFFEE_OPT_OUT_KEY, '1');
+    showToast('Got it — we will not ask again after applying.');
+  } else if (rememberLater) {
+    localStorage.setItem(COFFEE_DISMISSED_AT_COUNT_KEY, String(getCoffeeApplyCount()));
+  }
+}
+
+function flushPendingCoffeePrompt() {
+  if (!state.pendingCoffeeJob) return;
+  if (state.coffeeFallbackTimer) {
+    clearTimeout(state.coffeeFallbackTimer);
+    state.coffeeFallbackTimer = null;
+  }
+  const job = state.pendingCoffeeJob;
+  state.pendingCoffeeJob = null;
+  if (shouldAutoPromptCoffee()) {
+    openCoffeeModal(job);
+  }
+}
+
+function schedulePostApplyCoffee(job, { immediate = false } = {}) {
+  incrementCoffeeApplyCount();
+  if (!shouldAutoPromptCoffee()) return;
+  if (state.coffeeFallbackTimer) {
+    clearTimeout(state.coffeeFallbackTimer);
+    state.coffeeFallbackTimer = null;
+  }
+  if (immediate) {
+    state.coffeeFallbackTimer = setTimeout(() => {
+      state.coffeeFallbackTimer = null;
+      if (shouldAutoPromptCoffee()) openCoffeeModal(job);
+    }, 450);
+    return;
+  }
+  state.pendingCoffeeJob = job;
+  state.coffeeFallbackTimer = setTimeout(() => {
+    state.coffeeFallbackTimer = null;
+    if (!document.hidden && state.pendingCoffeeJob) {
+      flushPendingCoffeePrompt();
+    }
+  }, 1500);
 }
 
 function showConfirmApplyToast(job) {
@@ -2499,7 +2628,7 @@ function openDrawer(jobId) {
       sourceEl: btn,
       buttonEl: btn,
       onApplied: async () => {
-        await setJobStatus(job.id, 'Applied', { toast: 'Application on its way', withLogo: true });
+        await setJobStatus(job.id, 'Applied', { toast: 'Application on its way', withLogo: true, skipCoffee: true });
         renderDrawerPipeline(job.id, 'Applied');
       }
     });
@@ -3207,10 +3336,11 @@ function renderDrawerVisaChecker(job) {
 // APPLICATION STATUS & DAWS PROGRESS
 // ==========================================
 
-async function setJobStatus(jobId, status, { toast = '', withLogo = false } = {}) {
+async function setJobStatus(jobId, status, { toast = '', withLogo = false, skipCoffee = false } = {}) {
   if (!(await requireSignIn('track this application'))) return false;
   const existing = getAppForJob(jobId);
   const job = findJobById(jobId) || existing || { id: jobId };
+  const wasAppliedAlready = existing?.status === 'Applied';
   try {
     await getFb().upsertUserApplication(job, {
       job_id: jobId,
@@ -3223,6 +3353,9 @@ async function setJobStatus(jobId, status, { toast = '', withLogo = false } = {}
     updateDawnProgress();
     if (toast) showToast(toast, 'success', { withLogo });
     await loadJobs(false);
+    if (status === 'Applied' && !skipCoffee && !wasAppliedAlready) {
+      schedulePostApplyCoffee(job, { immediate: true });
+    }
     return true;
   } catch (err) {
     handleCloudError(err, 'Could not update application status');
@@ -4739,6 +4872,8 @@ async function loadProfile() {
       $('sAiBaseUrl').value = settings.ai_base_url || '';
       $('sAiModel').value = settings.ai_model || '';
       $('sAdzunaId').value = settings.adzuna_app_id || '';
+      if ($('sCoffeeUrl')) $('sCoffeeUrl').value = settings.coffee_url || '';
+      if (isValidHttpUrl(settings.coffee_url)) state.coffeeUrl = settings.coffee_url;
       $('sAiKeyBadge').textContent = settings.ai_api_key_set ? '(Configured)' : '(Optional)';
       $('sAdzunaBadge').textContent = settings.adzuna_app_key_set ? '(Configured)' : '';
       $('sReedBadge').textContent = settings.reed_api_key_set ? '(Configured)' : '';
@@ -5084,10 +5219,12 @@ function wireEvents() {
     if (!state.qaJob) return;
     const btn = $('qaLaunchAndApply');
     const qaJob = state.qaJob;
+    const hasMoreInBatch = state.batchIndex < state.batchQueue.length - 1;
     triggerPaperPlaneApply({
       job: qaJob,
       sourceEl: btn,
       buttonEl: btn,
+      deferCoffeePrompt: hasMoreInBatch,
       onApplied: async () => {
         if (await requireSignIn('track this application')) {
           try {
@@ -5161,6 +5298,27 @@ function wireEvents() {
   $('btnClosePrivacyModal')?.addEventListener('click', () => $('privacyModal')?.classList.add('hidden'));
   $('btnDismissPrivacyModal')?.addEventListener('click', () => $('privacyModal')?.classList.add('hidden'));
 
+  $('btnOpenCoffeeModal')?.addEventListener('click', () => openCoffeeModal(null, { manual: true }));
+  $('btnCloseCoffeeModal')?.addEventListener('click', () => closeCoffeeModal({ rememberLater: true }));
+  $('btnCoffeeLater')?.addEventListener('click', () => closeCoffeeModal({ rememberLater: true }));
+  $('btnCoffeeNever')?.addEventListener('click', () => closeCoffeeModal({ optOut: true }));
+  $('btnBuyCoffeeCta')?.addEventListener('click', () => {
+    setTimeout(() => {
+      closeCoffeeModal({ rememberLater: true });
+      showToast('Thank you so much for supporting DreamJob! 💛', 'success');
+    }, 150);
+  });
+  $('btnCoffeeOpenAdminSetup')?.addEventListener('click', () => {
+    closeCoffeeModal();
+    switchTab('profile');
+    const box = $('adminAdvancedBox');
+    if (box) {
+      box.classList.remove('hidden');
+      box.open = true;
+      setTimeout(() => $('sCoffeeUrl')?.focus(), 100);
+    }
+  });
+
   // Friendly navigation & UX shortcuts
   $('btnStudioBack')?.addEventListener('click', () => switchTab('discover'));
   $('btnStudioSetupCv')?.addEventListener('click', () => switchTab('profile'));
@@ -5188,9 +5346,12 @@ function wireEvents() {
   });
 
   // Click backdrop to close modals
-  ['applyModal', 'importModal', 'privacyModal'].forEach((id) => {
+  ['applyModal', 'importModal', 'privacyModal', 'coffeeModal'].forEach((id) => {
     $(id)?.addEventListener('click', (e) => {
-      if (e.target === $(id)) $(id).classList.add('hidden');
+      if (e.target === $(id)) {
+        if (id === 'coffeeModal') closeCoffeeModal({ rememberLater: true });
+        else $(id).classList.add('hidden');
+      }
     });
   });
 
@@ -5272,18 +5433,29 @@ function wireEvents() {
     }
   });
   $('btnSaveSettings').addEventListener('click', async () => {
+    const coffeeRaw = $('sCoffeeUrl')?.value.trim() || '';
+    if (coffeeRaw && !isValidHttpUrl(coffeeRaw)) {
+      showToast('Support URL must start with http:// or https://');
+      return;
+    }
     const payload = {
       ai_provider: $('sAiProvider').value,
       ai_base_url: $('sAiBaseUrl').value.trim(),
       ai_model: $('sAiModel').value.trim(),
-      adzuna_app_id: $('sAdzunaId').value.trim()
+      adzuna_app_id: $('sAdzunaId').value.trim(),
+      coffee_url: coffeeRaw
     };
     if ($('sAiKey').value.trim()) payload.ai_api_key = $('sAiKey').value.trim();
     if ($('sAdzunaKey').value.trim()) payload.adzuna_app_key = $('sAdzunaKey').value.trim();
     if ($('sReedKey').value.trim()) payload.reed_api_key = $('sReedKey').value.trim();
-    await api('/api/settings', { method: 'PUT', body: JSON.stringify(payload) });
-    $('settingsSaveMsg').textContent = 'API settings saved.';
-    $('settingsSaveMsg').classList.remove('hidden');
+    try {
+      const saved = await api('/api/settings', { method: 'PUT', body: JSON.stringify(payload) });
+      state.coffeeUrl = isValidHttpUrl(saved?.coffee_url) ? saved.coffee_url : '';
+      $('settingsSaveMsg').textContent = 'Admin settings saved.';
+      $('settingsSaveMsg').classList.remove('hidden');
+    } catch (err) {
+      showToast(err.message || 'Could not save admin settings');
+    }
   });
 
   // Global keyboard shortcuts
@@ -5312,6 +5484,7 @@ function wireEvents() {
       $('applyModal')?.classList.add('hidden');
       $('importModal')?.classList.add('hidden');
       $('privacyModal')?.classList.add('hidden');
+      if (!$('coffeeModal')?.classList.contains('hidden')) closeCoffeeModal({ rememberLater: true });
     }
   });
 }
@@ -5611,6 +5784,8 @@ function initAutoExpiryRefresh() {
         const pending = state.pendingHeroApply;
         state.pendingHeroApply = null;
         showConfirmApplyToast(pending);
+      } else if (state.pendingCoffeeJob) {
+        setTimeout(flushPendingCoffeePrompt, 350);
       }
     }
   });
@@ -5619,6 +5794,8 @@ function initAutoExpiryRefresh() {
       const pending = state.pendingHeroApply;
       state.pendingHeroApply = null;
       showConfirmApplyToast(pending);
+    } else if (state.pendingCoffeeJob) {
+      setTimeout(flushPendingCoffeePrompt, 350);
     }
   });
 }
@@ -5682,8 +5859,9 @@ window.addEventListener('dreamjob:auth-changed', async (e) => {
     tabRo.observe($('mainTabs'));
   }
 
-  // Start rotating the frame-0 flight loader caption & fetch jobs immediately in parallel with Firebase Auth
+  // Start rotating the frame-0 flight loader caption & fetch jobs + support config immediately in parallel with Firebase Auth
   startLoaderMessageCycle();
+  loadSupportConfig();
   const initialJobsPromise = loadJobs(false);
 
   // Hydrate Firebase Auth & private user data without blocking initial job render

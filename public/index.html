@@ -1068,7 +1068,14 @@
                   <div class="field"><label>Adzuna Key <span id="sAdzunaBadge" class="muted small"></span></label><input id="sAdzunaKey" type="password" placeholder="Optional" /></div>
                 </div>
                 <div class="field"><label>Reed API Key <span id="sReedBadge" class="muted small"></span></label><input id="sReedKey" type="password" placeholder="Optional" /></div>
-                <button class="btn primary small" id="btnSaveSettings">Save API Settings</button>
+
+                <h4 style="margin-top:16px;">Support &amp; Buy Me a Coffee</h4>
+                <div class="field">
+                  <label>Buy Me a Coffee / Ko-fi URL</label>
+                  <input id="sCoffeeUrl" type="url" placeholder="https://buymeacoffee.com/yourhandle" />
+                </div>
+
+                <button class="btn primary small" id="btnSaveSettings">Save Admin Settings</button>
                 <div id="settingsSaveMsg" class="banner hidden" style="margin-top:8px;"></div>
               </div>
             </details>
@@ -1104,6 +1111,7 @@
       </div>
       <div class="footer-links">
         <span class="muted small">Live 2027 UK Graduate, Sponsored &amp; Internship Radar</span>
+        <button type="button" class="link-btn coffee-footer-btn" id="btnOpenCoffeeModal">Buy me a coffee ☕</button>
         <button type="button" class="link-btn" id="btnOpenPrivacyModal">Privacy &amp; Data</button>
       </div>
     </div>
@@ -1283,6 +1291,33 @@
       <div class="actions-row right" style="margin-top:14px;">
         <button type="button" class="btn primary small" id="btnDismissPrivacyModal">Got it</button>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL: POST-APPLY BUY ME A COFFEE -->
+  <div id="coffeeModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="coffeeModalTitle">
+    <div class="modal-content card coffee-modal-card">
+      <button type="button" class="btn ghost small coffee-close-btn" id="btnCloseCoffeeModal" aria-label="Close support dialog">✕</button>
+      <div class="coffee-hero-wrap">
+        <div class="coffee-hero-icon" aria-hidden="true">☕</div>
+        <span class="coffee-kicker">DreamJob · 100% Free &amp; Ad-Free</span>
+      </div>
+      <h3 id="coffeeModalTitle" class="coffee-title">Best of luck with your application!</h3>
+      <p id="coffeeModalSub" class="coffee-sub">
+        DreamJob is built solo to keep UK visa-sponsored roles, CV tailoring, and tracking free for every student and grad. If it helped you apply today, buying a coffee helps keep the live feeds &amp; servers brewing.
+      </p>
+      <div id="coffeeAppliedCountNote" class="coffee-milestone hidden"></div>
+      <div id="coffeeAdminHint" class="banner hidden" style="margin-top:10px; font-size:0.8rem;">
+        <span>Admin note: Paste your personal Buy Me a Coffee or Ko-fi link in Settings so supporters land directly on your page.</span>
+        <button type="button" class="link-btn" id="btnCoffeeOpenAdminSetup" style="margin-left:6px;">Set my link</button>
+      </div>
+      <div class="coffee-actions">
+        <a id="btnBuyCoffeeCta" href="https://buymeacoffee.com/" target="_blank" rel="noopener noreferrer" class="btn coffee-cta magnetic">
+          Buy me a coffee ☕
+        </a>
+        <button type="button" class="btn secondary" id="btnCoffeeLater">Maybe later</button>
+      </div>
+      <button type="button" class="coffee-optout-btn" id="btnCoffeeNever">Don't ask me after applying</button>
     </div>
   </div>
 

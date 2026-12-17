@@ -263,7 +263,8 @@ function seedDefaults(db) {
     ai_model: 'gpt-4o-mini',
     adzuna_app_id: '',
     adzuna_app_key: '',
-    reed_api_key: ''
+    reed_api_key: '',
+    coffee_url: ''
   };
   const insertSetting = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
   for (const [k, v] of Object.entries(defaultSettings)) {
